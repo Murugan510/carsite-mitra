@@ -6,6 +6,7 @@ import type {
   Dealership,
   InventoryHistoryRecord,
   IsoDateTime,
+  Recommendation,
   Vehicle,
 } from "@/types/domain";
 
@@ -14,9 +15,11 @@ import { CATALOGUE, DEALERSHIPS } from "./catalogue";
 export type SeedData = {
   dealerships: Dealership[];
   vehicles: Vehicle[];
+  recommendations: Recommendation[];
   campaigns: Campaign[];
   inventoryHistory: InventoryHistoryRecord[];
   campaignHistory: CampaignHistoryRecord[];
+  processedIdempotencyKeys: string[];
 };
 
 const VEHICLE_COUNT = 150;
@@ -76,6 +79,7 @@ function pad(n: number, width: number): string {
 export function createSeed(now: Date): SeedData {
   const rng = createRng(RNG_SEED);
   const vehicles: Vehicle[] = [];
+  const recommendations: Recommendation[] = [];
   const campaigns: Campaign[] = [];
   const inventoryHistory: InventoryHistoryRecord[] = [];
   const campaignHistory: CampaignHistoryRecord[] = [];
@@ -169,50 +173,82 @@ export function createSeed(now: Date): SeedData {
 
     vehicles.push(vehicle);
 
-    // Sample campaigns for vehicles in the two bands with a stated cost.
+    // Recommendation & sample campaigns for vehicles at 60+ days.
     const rule = getAgeingRule(days);
-    if (rule.dailyCostEur === null || rule.action === "standard_monitoring") continue;
+    if (rule.action === "standard_monitoring") continue;
 
-    const roll = rng.next();
-    const isFailed = roll < 0.06 && failedCampaigns < 3;
-    if (!isFailed && roll >= 0.45) continue;
-
-    const campaignId = `cmp-${pad(campaigns.length + 1, 3)}`;
-    const requested = daysAgo(now, rng.int(0, days - rule.minDays), 11);
-    const type = rule.action as CampaignType;
-    campaigns.push({
-      id: campaignId,
+    const recId = `rec-${pad(recommendations.length + 1, 3)}`;
+    const recCreatedAt = iso(daysAgo(now, days - rule.minDays, 10));
+    const recommendation: Recommendation = {
+      id: recId,
       vehicleId: id,
-      type,
+      ageingCategory: rule.category,
+      action: rule.action as CampaignType,
+      channel: rule.channel,
       dailyCostEur: rule.dailyCostEur,
-      status: isFailed ? "activation_failed" : "active",
-      createdAt: iso(requested),
-      activatedAt: isFailed ? null : iso(requested),
-      endedAt: null,
-    });
-    campaignHistory.push({
-      id: `ch-${campaignId}-1`,
-      campaignId,
-      vehicleId: id,
-      occurredAt: iso(requested),
-      type: "activation_requested",
-    });
-    campaignHistory.push({
-      id: `ch-${campaignId}-2`,
-      campaignId,
-      vehicleId: id,
-      occurredAt: iso(requested),
-      type: isFailed ? "activation_failed" : "activated",
-      note: isFailed ? "Simulated channel error (demo data)" : undefined,
-    });
-    if (isFailed) failedCampaigns++;
+      reason: `In stock for ${days} days, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.`,
+      status: "pending",
+      createdAt: recCreatedAt,
+      decidedAt: null,
+      decidedByRole: null,
+      decisionNote: null,
+      campaignId: null,
+    };
+
+    if (rule.dailyCostEur !== null) {
+      const roll = rng.next();
+      const isFailed = roll < 0.06 && failedCampaigns < 3;
+      if (isFailed || roll < 0.45) {
+        const campaignId = `cmp-${pad(campaigns.length + 1, 3)}`;
+        const requested = daysAgo(now, rng.int(0, days - rule.minDays), 11);
+        const type = rule.action as CampaignType;
+        campaigns.push({
+          id: campaignId,
+          vehicleId: id,
+          type,
+          dailyCostEur: rule.dailyCostEur,
+          status: isFailed ? "activation_failed" : "active",
+          createdAt: iso(requested),
+          activatedAt: isFailed ? null : iso(requested),
+          endedAt: null,
+        });
+        campaignHistory.push({
+          id: `ch-${campaignId}-1`,
+          campaignId,
+          vehicleId: id,
+          occurredAt: iso(requested),
+          type: "activation_requested",
+        });
+        campaignHistory.push({
+          id: `ch-${campaignId}-2`,
+          campaignId,
+          vehicleId: id,
+          occurredAt: iso(requested),
+          type: isFailed ? "activation_failed" : "activated",
+          note: isFailed ? "Simulated channel error (demo data)" : undefined,
+        });
+        if (isFailed) {
+          failedCampaigns++;
+          recommendation.campaignId = campaignId;
+        } else {
+          recommendation.status = "activated";
+          recommendation.decidedAt = iso(requested);
+          recommendation.decidedByRole = "marketing_manager";
+          recommendation.campaignId = campaignId;
+        }
+      }
+    }
+
+    recommendations.push(recommendation);
   }
 
   return {
     dealerships: [...DEALERSHIPS],
     vehicles,
+    recommendations,
     campaigns,
     inventoryHistory,
     campaignHistory,
+    processedIdempotencyKeys: [],
   };
 }

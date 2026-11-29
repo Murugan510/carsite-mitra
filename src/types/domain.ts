@@ -14,6 +14,8 @@ export type Dealership = {
   city: string;
 };
 
+export type UserRole = "dealer_admin" | "sales_manager" | "marketing_manager";
+
 export type VehicleStatus = "available" | "reserved" | "sold";
 
 export type VehicleCategory = "Hatchback" | "Sedan" | "SUV" | "MPV" | "Estate";
@@ -69,6 +71,27 @@ export type InventoryHistoryRecord = {
   | { type: "price_changed"; fromEur: number; toEur: number }
   | { type: "status_changed"; from: VehicleStatus; to: VehicleStatus }
 );
+
+export type RecommendationStatus = "pending" | "activated" | "rejected" | "deferred";
+
+export type RecommendationDecision = "activate" | "reject" | "defer";
+
+export type Recommendation = {
+  id: string;
+  vehicleId: string;
+  ageingCategory: AgeingCategory;
+  action: CampaignType;
+  channel: string;
+  /** From the central rule config. `null` = not specified in the brief (e.g. 120+ days). */
+  dailyCostEur: number | null;
+  reason: string;
+  status: RecommendationStatus;
+  createdAt: IsoDateTime;
+  decidedAt: IsoDateTime | null;
+  decidedByRole: UserRole | null;
+  decisionNote: string | null;
+  campaignId: string | null;
+};
 
 export type CampaignHistoryRecord = {
   id: string;

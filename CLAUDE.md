@@ -13,7 +13,7 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
 | Foundation (tooling, domain, mock API)   | done        |
 | App shell + Overview (dashboard)         | done        |
 | Inventory list                           | done        |
-| Vehicle detail + recommendation workflow | not started |
+| Vehicle detail + recommendation workflow | done        |
 | Campaigns                                | not started |
 | Performance                              | not started |
 | Sales Health                             | not started |

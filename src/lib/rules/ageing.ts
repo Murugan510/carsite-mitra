@@ -12,6 +12,7 @@ export type AgeingRule = {
   maxDays: number | null;
   action: RecommendedAction;
   actionLabel: string;
+  channel: string;
   /** `null` = the brief does not specify a cost. Never substitute a guess. */
   dailyCostEur: number | null;
 };
@@ -27,6 +28,7 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     maxDays: 59,
     action: "standard_monitoring",
     actionLabel: "Standard listing and monitoring",
+    channel: "Core listing",
     dailyCostEur: null,
   },
   {
@@ -35,6 +37,7 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     maxDays: 89,
     action: "social_media_promotion",
     actionLabel: "Social media promotion",
+    channel: "Social media",
     dailyCostEur: 50,
   },
   {
@@ -43,6 +46,7 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     maxDays: 119,
     action: "enhanced_tiktok_promotion",
     actionLabel: "Enhanced TikTok promotion",
+    channel: "TikTok",
     dailyCostEur: 100,
   },
   {
@@ -51,6 +55,7 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     maxDays: null,
     action: "escalated_intervention",
     actionLabel: "Escalated promotion / additional marketing intervention",
+    channel: "Escalated multi-channel",
     dailyCostEur: null,
   },
 ];

@@ -1,10 +1,11 @@
 import { CarFront } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 
 import { NavLinks } from "./nav-links";
+import { RoleSwitcher } from "./role-switcher";
 
 function Brand() {
   return (
@@ -33,7 +34,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r bg-sidebar p-4 md:flex">
         <Brand />
         <nav aria-label="Main">
-          <NavLinks orientation="vertical" />
+          <Suspense fallback={null}>
+            <NavLinks orientation="vertical" />
+          </Suspense>
         </nav>
         <p className="mt-auto text-xs text-muted-foreground">
           Case-study prototype. All data is sample data.
@@ -46,14 +49,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Brand />
           </div>
           <nav aria-label="Main" className="-mx-1 md:hidden">
-            <NavLinks orientation="horizontal" />
+            <Suspense fallback={null}>
+              <NavLinks orientation="horizontal" />
+            </Suspense>
           </nav>
           <p className="hidden text-sm text-muted-foreground md:block">
             Dealer group · 3 Bengaluru dealerships
           </p>
-          <Badge variant="outline" className="hidden md:inline-flex">
-            Demo data
-          </Badge>
+          <div className="flex items-center gap-3">
+            <RoleSwitcher />
+            <Badge variant="outline" className="hidden md:inline-flex">
+              Demo data
+            </Badge>
+          </div>
         </header>
 
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 outline-none md:px-8">
