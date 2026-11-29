@@ -1,8 +1,22 @@
 # Carsite Mitra
 
-Dealership Inventory & Sales Intelligence Platform, built for TheCarSite interview case study. Frontend only: all data comes from mock APIs and mock data, and there is no real backend.
+Dealership Inventory & Sales Intelligence Platform, built for TheCarSite interview case study ("The 120-Day Vehicle Sales Accelerator"). Frontend only: all data comes from mock APIs and mock data, and there is no real backend. Carsite Mitra is our name for this solution, not an official TheCarSite product.
+
+**Full design record:** [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) covers requirements, estimation, schema, APIs, detailed design, evaluation, the distinctive feature, roles and open questions. Read the relevant section before starting a module. It follows an eight-step method: Requirements → Estimation → Storage schema → High-level design → APIs → Detailed design → Evaluation → Distinctive feature. Requirements come from the original case-study PDF. PROJECT_CONTEXT.md and this file record our decisions. Always label assumptions as assumptions.
 
 @AGENTS.md
+
+## Implementation status
+
+| Module                                   | Status      |
+| ---------------------------------------- | ----------- |
+| Foundation (tooling, domain, mock API)   | in progress |
+| App shell + Overview (dashboard)         | not started |
+| Inventory list                           | not started |
+| Vehicle detail + recommendation workflow | not started |
+| Campaigns                                | not started |
+| Performance                              | not started |
+| Sales Health                             | not started |
 
 ## Development rules
 
@@ -18,19 +32,24 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
 ## Business context
 
 - Initial dataset: **150 vehicles across 3 dealership locations**.
-- Inventory ageing thresholds (days in stock):
+- **Demo locations** (our choice, not from the brief): HSR Layout, Whitefield and Indiranagar, all in Bengaluru. Prices and costs stay in € because the brief uses €.
+- Vehicle lifecycle status: `available | reserved | sold`.
+- Ageing thresholds (days in stock). The brief calls these **illustrative**, so they live in one config module:
 
-  | Days     | Status                      | Action cost    |
-  | -------- | --------------------------- | -------------- |
-  | 0–59     | Standard monitoring         | none           |
-  | 60–89    | Social media promotion      | €50/day        |
-  | 90–119   | Enhanced TikTok promotion   | €100/day       |
-  | 120+     | Escalated intervention      | **unspecified** |
+  | Days     | Suggested action                                        | Stated cost       |
+  | -------- | ------------------------------------------------------- | ----------------- |
+  | 0–59     | Standard listing and monitoring                         | not specified     |
+  | 60–89    | Social media promotion                                  | €50/day           |
+  | 90–119   | Enhanced TikTok promotion                               | €100/day          |
+  | 120+     | Escalated promotion / additional marketing intervention | **not specified** |
+
+  A cost that isn't specified is `null` in data and shows as "Not specified" in the UI. Campaign duration isn't specified either, so there's no duration field and no total-cost calculation.
+- **Demo roles** (proposed, see PROJECT_CONTEXT.md §1.4): Dealer Admin, Sales Manager and Marketing Manager. The permission map lives in one module. Frontend checks are for UX only; the mock API enforces permissions.
 
 - A vehicle can have **multiple recommendations and multiple campaigns**.
 - Inventory history and campaign history are **event-based**, modelled as **current-state entities plus append-only history records**. This is *not* full Event Sourcing:
   - Entities (`Vehicle`, `Campaign`, `Recommendation`) store their current state and are read directly. State is never rebuilt by replaying history.
-  - Every mutation updates the entity **and** appends a history record (`VehicleHistoryRecord`, `CampaignHistoryRecord`) in the same mock API call.
+  - Every mutation updates the entity **and** appends a history record (`InventoryHistoryRecord`, `CampaignHistoryRecord`) in the same mock API call.
   - History records are immutable: an id, the entity id, a type, `occurredAt`, and the relevant before/after values or payload. They're never edited or deleted.
   - History is used for timelines, audit and analytics only.
 - Threshold values and costs live in one constants module and are applied by pure functions. They're never hard-coded in components.
@@ -57,6 +76,7 @@ npm run dev          # dev server at http://localhost:3000
 npm run build        # production build (also type-checks)
 npm run lint         # ESLint (narrow it: npx eslint src/features/inventory)
 npx tsc --noEmit     # type-check only
+npm test             # Vitest unit tests (pure rules, mock API)
 npx shadcn@latest add <component>   # add a shadcn/ui component into src/components/ui
 ```
 
@@ -77,8 +97,13 @@ src/
       hooks/            TanStack Query hooks and feature UI hooks (useInventoryQuery, ...)
       services/         Data access: calls the mock API and returns typed data
       utils/            Pure business logic: calculations, mappers, filter/sort helpers
-  lib/                  Cross-cutting utilities (cn, query-client, mock-api helpers)
-  mocks/                Static mock datasets (vehicles, locations, events, ...)
+  lib/                  Cross-cutting utilities (cn, query-client, mock-api helpers, format)
+    rules/              Shared pure business rules + tests (ageing, permissions)
+  mocks/
+    seed/               Deterministic seed data (dealerships, vehicles, campaigns, history)
+    db.ts               In-memory mock DB (current state + append-only history)
+    api/                Mock API handlers, one file per resource
+docs/                   PROJECT_CONTEXT.md (design record)
   types/                Shared domain types (Vehicle, Location, Campaign, ...)
 ```
 
@@ -121,8 +146,10 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 
 ## Data layer
 
-- **Components never fetch directly.** Data flows like this: page → hook (`features/x/hooks`) → service (`features/x/services`) → mock API → mock data.
-- Services are plain async functions that return typed data. They use `mockResponse()` from `@/lib/mock-api` to simulate latency, and throw `MockApiError` to simulate failures.
+- **Components never fetch directly.** Data flows like this: route page (Server Component) → feature page (Client Component) → hook (`features/x/hooks`) → service (`features/x/services`) → mock API (`src/mocks/api`) → mock DB (`src/mocks/db.ts`, seeded from `src/mocks/seed`).
+- **Services** are the single point to swap when a real backend arrives. Today they call mock API handlers; later they'd call `fetch`.
+- **Mock API handlers** simulate the backend: validation, permissions, filtering/sorting/pagination and mutations (entity update + history append). They use `mockResponse()` from `@/lib/mock-api` to simulate latency, and throw `MockApiError` (with an HTTP-style status) to simulate failures.
+- The mock DB is an in-memory, browser-side singleton. It's seeded deterministically and resets on page reload, which is acceptable for the demo.
 - Services are shaped like a real API (query params in; `{ items, total, page, pageSize }` out), so swapping in a real backend later only touches services.
 - **The backend (mock API) is the source of truth for mutations.** After a mutation, invalidate or refetch the affected queries. Don't treat local edits as authoritative. Use optimistic updates only if they roll back on error.
 - Every query-driven view handles loading, error and empty states.
@@ -131,6 +158,14 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 
 - Business rules (days in stock, ageing bucket, recommended action, campaign cost, sales health, history-based metrics) are **pure TypeScript functions in `features/<x>/utils`**. They take typed input and return typed output, with no React and no I/O.
 - Components format and render. They don't compute business rules inline.
+- Shared rules that both the mock API and features need (ageing config, days in stock, permissions) live in `src/lib/rules/`, with unit tests beside them (`*.test.ts`). Test boundary values: 59/60, 89/90, 119/120.
+
+### Product assumptions (shown in the UI where relevant)
+
+- **In stock** means status `available` or `reserved`. Sold vehicles are excluded.
+- **Days in stock** is the number of whole calendar days from `dateAdded` to today. It's always derived, never stored.
+- **Average days in stock** is the mean days in stock across in-stock vehicles, rounded to one decimal.
+- **Requiring attention** means an in-stock vehicle that's 60+ days old (a promotion threshold applies) with no active campaign.
 
 ## Coding conventions
 
