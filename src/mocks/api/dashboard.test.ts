@@ -4,6 +4,7 @@ import { getDaysInStock } from "@/lib/rules/ageing";
 
 import { createSeed } from "../seed/create-seed";
 import { buildDashboardOverview } from "./dashboard";
+import { decideRecommendationInDb } from "./vehicle-detail";
 import { markVehicleSoldInDb } from "./vehicles";
 
 const now = new Date(2026, 10, 29, 12);
@@ -131,5 +132,27 @@ describe("buildDashboardOverview", () => {
 
     const after = buildDashboardOverview(freshDb, now);
     expect(after.totals.failedActivations).toBe(before.totals.failedActivations - 1);
+  });
+
+  it("does not count rejected or deferred recommendations as failed campaigns", () => {
+    const freshDb = createSeed(now);
+    const before = buildDashboardOverview(freshDb, now);
+    const pendingRec = freshDb.recommendations.find((r) => r.status === "pending")!;
+
+    decideRecommendationInDb(
+      freshDb,
+      {
+        vehicleId: pendingRec.vehicleId,
+        recommendationId: pendingRec.id,
+        decision: "reject",
+        role: "sales_manager",
+        note: "Not needed",
+      },
+      now,
+    );
+
+    const afterReject = buildDashboardOverview(freshDb, now);
+    expect(afterReject.totals.failedActivations).toBe(before.totals.failedActivations);
+    expect(afterReject.totals.activeCampaigns).toBe(before.totals.activeCampaigns);
   });
 });

@@ -1,3 +1,4 @@
+import type { CampaignQueryParams } from "@/types/campaigns";
 import type { InventoryQueryParams } from "@/types/inventory";
 
 /**
@@ -17,4 +18,10 @@ export const inventoryKeys = {
 export const vehicleDetailKeys = {
   all: ["vehicle-detail"] as const,
   detail: (vehicleId: string) => [...vehicleDetailKeys.all, vehicleId] as const,
+};
+
+export const campaignKeys = {
+  all: ["campaigns"] as const,
+  list: (params: CampaignQueryParams) => [...campaignKeys.all, "list", params] as const,
+  detail: (campaignId: string) => [...campaignKeys.all, "detail", campaignId] as const,
 };
