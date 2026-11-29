@@ -1,0 +1,80 @@
+/**
+ * Shared domain types. Entities hold current state; history records are
+ * append-only (see CLAUDE.md, "current-state entities + history records").
+ */
+
+/** ISO calendar date, `YYYY-MM-DD`. */
+export type IsoDate = string;
+/** ISO timestamp, e.g. `2026-11-29T10:15:00.000Z`. */
+export type IsoDateTime = string;
+
+export type Dealership = {
+  id: string;
+  name: string;
+  city: string;
+};
+
+export type VehicleStatus = "available" | "reserved" | "sold";
+
+export type VehicleCategory = "Hatchback" | "Sedan" | "SUV" | "MPV" | "Estate";
+
+export type Vehicle = {
+  id: string;
+  stockReference: string;
+  registration: string;
+  make: string;
+  model: string;
+  year: number;
+  category: VehicleCategory;
+  mileageKm: number;
+  priceEur: number;
+  dealershipId: string;
+  status: VehicleStatus;
+  dateAdded: IsoDate;
+};
+
+/** Keys of the illustrative ageing bands from the brief. */
+export type AgeingCategory = "0-59" | "60-89" | "90-119" | "120+";
+
+export type RecommendedAction =
+  | "standard_monitoring"
+  | "social_media_promotion"
+  | "enhanced_tiktok_promotion"
+  | "escalated_intervention";
+
+/** A campaign is any recommended action other than standard monitoring. */
+export type CampaignType = Exclude<RecommendedAction, "standard_monitoring">;
+
+/** Proposed lifecycle; refined in the campaign workflow module. */
+export type CampaignStatus = "active" | "activation_failed" | "cancelled" | "stopped";
+
+export type Campaign = {
+  id: string;
+  vehicleId: string;
+  type: CampaignType;
+  /** From the central rule config at creation time. `null` = not specified in the brief. */
+  dailyCostEur: number | null;
+  status: CampaignStatus;
+  createdAt: IsoDateTime;
+  activatedAt: IsoDateTime | null;
+  endedAt: IsoDateTime | null;
+};
+
+export type InventoryHistoryRecord = {
+  id: string;
+  vehicleId: string;
+  occurredAt: IsoDateTime;
+} & (
+  | { type: "added_to_stock"; dealershipId: string; priceEur: number }
+  | { type: "price_changed"; fromEur: number; toEur: number }
+  | { type: "status_changed"; from: VehicleStatus; to: VehicleStatus }
+);
+
+export type CampaignHistoryRecord = {
+  id: string;
+  campaignId: string;
+  vehicleId: string;
+  occurredAt: IsoDateTime;
+  type: "activation_requested" | "activated" | "activation_failed" | "cancelled" | "stopped";
+  note?: string;
+};
