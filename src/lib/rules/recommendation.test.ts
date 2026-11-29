@@ -4,6 +4,7 @@ import {
   describeCampaignLifecycle,
   evaluateRecommendationDecision,
   explainVehicleFlag,
+  hasPendingFailedActivation,
 } from "./recommendation";
 
 describe("explainVehicleFlag", () => {
@@ -192,17 +193,55 @@ describe("evaluateRecommendationDecision", () => {
     expect(duplicate.allowed).toBe(false);
     expect(duplicate.errorStatus).toBe(409);
 
-    for (const status of ["rejected", "deferred"] as const) {
-      const blocked = evaluateRecommendationDecision({
-        vehicleStatus: "available",
-        daysInStock: 75,
-        hasActiveCampaign: false,
-        recommendationStatus: status,
-        decision: "activate",
-        role: "marketing_manager",
-      });
-      expect(blocked.allowed).toBe(false);
-      expect(blocked.errorStatus).toBe(409);
-    }
+    const rejected = evaluateRecommendationDecision({
+      vehicleStatus: "available",
+      daysInStock: 75,
+      hasActiveCampaign: false,
+      recommendationStatus: "rejected",
+      decision: "activate",
+      role: "marketing_manager",
+    });
+    expect(rejected.allowed).toBe(false);
+    expect(rejected.errorStatus).toBe(409);
+  });
+
+  it("allows activating a deferred recommendation (deferred = postponed, not declined)", () => {
+    const deferred = evaluateRecommendationDecision({
+      vehicleStatus: "available",
+      daysInStock: 75,
+      hasActiveCampaign: false,
+      recommendationStatus: "deferred",
+      decision: "activate",
+      role: "marketing_manager",
+    });
+    expect(deferred.allowed).toBe(true);
+  });
+
+  it("blocks a new activation while a failed activation awaits retry", () => {
+    const blocked = evaluateRecommendationDecision({
+      vehicleStatus: "available",
+      daysInStock: 75,
+      hasActiveCampaign: false,
+      recommendationStatus: "pending",
+      decision: "activate",
+      role: "dealer_admin",
+      hasFailedActivation: true,
+    });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.errorStatus).toBe(409);
+    expect(blocked.reason).toMatch(/retry/i);
+  });
+});
+
+describe("hasPendingFailedActivation", () => {
+  it("is true only when the linked campaign is activation_failed", () => {
+    const campaigns = [
+      { id: "cmp-1", status: "activation_failed" as const },
+      { id: "cmp-2", status: "active" as const },
+    ];
+    expect(hasPendingFailedActivation({ campaignId: "cmp-1" }, campaigns)).toBe(true);
+    expect(hasPendingFailedActivation({ campaignId: "cmp-2" }, campaigns)).toBe(false);
+    expect(hasPendingFailedActivation({ campaignId: null }, campaigns)).toBe(false);
+    expect(hasPendingFailedActivation(null, campaigns)).toBe(false);
   });
 });

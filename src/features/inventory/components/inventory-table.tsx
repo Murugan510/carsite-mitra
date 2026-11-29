@@ -71,9 +71,106 @@ function SortableHeader({
   );
 }
 
+const SORT_OPTIONS: readonly { field: InventorySortField; label: string }[] = [
+  { field: "daysInStock", label: "Days in stock" },
+  { field: "priceEur", label: "Price" },
+  { field: "dateAdded", label: "Date added" },
+  { field: "make", label: "Vehicle" },
+  { field: "stockReference", label: "Stock ref" },
+];
+
+/** Sort control for the card layout (the table uses sortable column headers). */
+function CardSortControl({ sortBy, sortOrder, onSortChange }: Omit<Props, "items">) {
+  return (
+    <div className="flex items-center gap-2 xl:hidden">
+      <label htmlFor="inventory-card-sort" className="text-xs font-medium text-muted-foreground">
+        Sort by
+      </label>
+      <select
+        id="inventory-card-sort"
+        value={sortBy}
+        onChange={(e) => onSortChange(e.target.value as InventorySortField)}
+        className="h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {SORT_OPTIONS.map((o) => (
+          <option key={o.field} value={o.field}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => onSortChange(sortBy)}
+        aria-label={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
+        className="inline-flex size-8 items-center justify-center rounded-lg border border-input outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {sortOrder === "asc" ? (
+          <ArrowUp className="size-4" aria-hidden />
+        ) : (
+          <ArrowDown className="size-4" aria-hidden />
+        )}
+      </button>
+    </div>
+  );
+}
+
+/** Compact card list for widths where the full table would need horizontal scrolling. */
+function InventoryCardList({ items }: { items: VehicleListItem[] }) {
+  return (
+    <ul className="divide-y rounded-xl border bg-card xl:hidden" aria-label="Vehicles">
+      {items.map((item) => {
+        const statusMeta = STATUS_BADGE[item.status];
+        return (
+          <li key={item.id} className="space-y-2 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link
+                  href={`/inventory/${item.id}`}
+                  className="font-medium text-foreground hover:text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {item.make} {item.model}
+                </Link>
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-mono">{item.stockReference}</span> · {item.registration} ·{" "}
+                  {item.dealershipName}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm font-medium tabular-nums">{formatEur(item.priceEur)}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+                <span className={cn("size-2 rounded-full", AGEING_BG_CLASS[item.ageingCategory])} aria-hidden />
+                {formatDays(item.daysInStock)}
+              </span>
+              <span>Added {formatDate(item.dateAdded)}</span>
+              <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+              {item.campaignStatus === "active" && <Badge variant="outline">Campaign active</Badge>}
+              {item.campaignStatus === "activation_failed" && (
+                <Badge variant="destructive">Activation failed</Badge>
+              )}
+            </div>
+            <p className="text-xs">
+              <span className="text-foreground">{item.recommendedActionLabel}</span>
+              <span className="text-muted-foreground">
+                {" · "}
+                {formatDailyCost(item.dailyCostEur, {
+                  noPromotion: item.recommendedAction === "standard_monitoring",
+                })}
+              </span>
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props) {
   return (
-    <div className="rounded-xl border bg-card">
+    <>
+    <CardSortControl sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
+    <InventoryCardList items={items} />
+    <div className="hidden rounded-xl border bg-card xl:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -91,7 +188,6 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
               sortOrder={sortOrder}
               onSortChange={onSortChange}
             />
-            <TableHead scope="col" className="hidden lg:table-cell">Mfg year</TableHead>
             <TableHead scope="col">Dealership</TableHead>
             <SortableHeader
               label="Price"
@@ -133,25 +229,12 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
                   <div className="text-muted-foreground">{item.registration}</div>
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                    <span>
-                      {item.make} {item.model}
-                    </span>
-                    {item.olderModelStatus === "older_model" && (
-                      <Badge
-                        variant="outline"
-                        className="border-warning/40 bg-warning/10 text-warning-foreground"
-                      >
-                        Older Model
-                      </Badge>
-                    )}
+                  <div className="font-medium">
+                    {item.make} {item.model}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {item.manufacturingYear ?? "Year unavailable"} · {item.category}
                   </div>
-                </TableCell>
-                <TableCell className="hidden tabular-nums text-muted-foreground lg:table-cell">
-                  {item.manufacturingYear ?? "Unavailable"}
                 </TableCell>
                 <TableCell>{item.dealershipName}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">
@@ -190,7 +273,9 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
                         : "text-muted-foreground",
                     )}
                   >
-                    {formatDailyCost(item.dailyCostEur)}
+                    {formatDailyCost(item.dailyCostEur, {
+                      noPromotion: item.recommendedAction === "standard_monitoring",
+                    })}
                   </div>
                 </TableCell>
                 <TableCell className="text-right">
@@ -207,5 +292,6 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
         </TableBody>
       </Table>
     </div>
+    </>
   );
 }

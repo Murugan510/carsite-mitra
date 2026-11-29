@@ -34,7 +34,7 @@ export function MobileSalesHealthLink() {
         className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")}
         aria-hidden
       />
-      <span>Sales Health</span>
+      <span>Risks</span>
     </Link>
   );
 }

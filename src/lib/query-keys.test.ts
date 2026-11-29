@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CAMPAIGN_PARAMS } from "@/features/campaigns/utils/search-params";
 import { DEFAULT_INVENTORY_PARAMS } from "@/features/inventory/utils/search-params";
@@ -9,9 +10,25 @@ import {
   dashboardKeys,
   inventoryKeys,
   performanceKeys,
+  invalidateAfterCampaignOrVehicleChange,
   salesHealthKeys,
   vehicleDetailKeys,
 } from "./query-keys";
+
+describe("invalidateAfterCampaignOrVehicleChange", () => {
+  it("invalidates every module cache, optionally skipping one already written", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+
+    invalidateAfterCampaignOrVehicleChange(client);
+    expect(spy).toHaveBeenCalledTimes(7);
+
+    spy.mockClear();
+    invalidateAfterCampaignOrVehicleChange(client, [vehicleDetailKeys.all]);
+    expect(spy).toHaveBeenCalledTimes(6);
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: vehicleDetailKeys.all });
+  });
+});
 
 describe("role-scoped query keys", () => {
   it("isolates cache keys across Dealer Admin, Sales Manager, and Marketing Manager", () => {

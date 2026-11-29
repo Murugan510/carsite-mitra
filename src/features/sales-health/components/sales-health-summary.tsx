@@ -1,15 +1,22 @@
-import { AlertCircle, CalendarClock, Clock, Flame, Info, ShieldCheck } from "lucide-react";
+import { AlertCircle, Clock, Flame, Info, ShieldCheck } from "lucide-react";
 
 import { StatCard } from "@/components/shared/stat-card";
-import { formatNumber } from "@/lib/format";
+import { formatDailyCost, formatNumber } from "@/lib/format";
+import { getAgeingRuleByCategory } from "@/lib/rules/ageing";
 import { getRoleLabel } from "@/lib/rules/permissions";
-import type { UserRole } from "@/types/domain";
+import type { AgeingCategory, UserRole } from "@/types/domain";
 import type { SalesHealthSummary } from "@/types/sales-health";
 
 type Props = {
   summary: SalesHealthSummary;
   role: UserRole;
 };
+
+/** Hint text comes from the central rule config so costs are never duplicated in UI. */
+function bandHint(category: AgeingCategory): string {
+  const rule = getAgeingRuleByCategory(category);
+  return `${rule.actionLabel} · ${formatDailyCost(rule.dailyCostEur)}`;
+}
 
 export function SalesHealthSummarySection({ summary, role }: Props) {
   return (
@@ -31,36 +38,30 @@ export function SalesHealthSummarySection({ summary, role }: Props) {
         </div>
       </div>
 
-      <section aria-label="Sales health summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Risk summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Requiring attention"
           icon={AlertCircle}
           value={formatNumber(summary.requiringAttentionCount)}
-          hint={`Of ${formatNumber(summary.scopedAtRiskCount)} in-stock vehicles aged 60+ days`}
-        />
-        <StatCard
-          label="Older Model (5+ yrs)"
-          icon={CalendarClock}
-          value={formatNumber(summary.olderModelCount)}
-          hint={`${formatNumber(summary.bothSignalsCount)} also flagged for 60+ day stock ageing`}
+          hint={`Awaiting a decision, of ${formatNumber(summary.scopedAtRiskCount)} in-stock vehicles aged 60+ days`}
         />
         <StatCard
           label="60–89 days"
           icon={Clock}
           value={formatNumber(summary.band60to89Count)}
-          hint="Social media promotion · €50/day"
+          hint={bandHint("60-89")}
         />
         <StatCard
           label="90–119 days"
           icon={Clock}
           value={formatNumber(summary.band90to119Count)}
-          hint="Enhanced TikTok promotion · €100/day"
+          hint={bandHint("90-119")}
         />
         <StatCard
           label="120+ days"
           icon={Flame}
           value={formatNumber(summary.band120PlusCount)}
-          hint="Priority Marketing Intervention · Cost to be determined"
+          hint={bandHint("120+")}
         />
       </section>
     </div>

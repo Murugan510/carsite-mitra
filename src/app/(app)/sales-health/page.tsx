@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SalesHealthPage } from "@/features/sales-health/components/sales-health-page";
 import { SalesHealthSkeleton } from "@/features/sales-health/components/sales-health-skeleton";
 
-export const metadata: Metadata = { title: "Sales Health" };
+export const metadata: Metadata = { title: "Risks" };
 
 export default function Page() {
   return (
@@ -13,7 +13,7 @@ export default function Page() {
       fallback={
         <>
           <PageHeader
-            title="Sales Health"
+            title="Risks"
             description="Ageing risk explanations and recommended next actions for vehicles aged 60+ days."
           />
           <SalesHealthSkeleton />

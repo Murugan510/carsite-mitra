@@ -6,7 +6,12 @@ import {
   PROMOTION_THRESHOLD_DAYS,
   requiresAttention,
 } from "@/lib/rules/ageing";
-import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
+import {
+  canAccessModule,
+  getAllowedDealershipIds,
+  getRoleLabel,
+  isDealershipInScope,
+} from "@/lib/rules/permissions";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import { explainVehicleFlag } from "@/lib/rules/recommendation";
 import type {
@@ -27,6 +32,9 @@ export function querySalesHealthInDb(
   params: SalesHealthQueryParams,
   now: Date = new Date(),
 ): SalesHealthResponse {
+  if (!canAccessModule(params.role, "/sales-health")) {
+    throw new MockApiError(`${getRoleLabel(params.role)} does not have access to Risks.`, 403);
+  }
   if (params.dealershipId && !isDealershipInScope(params.role, params.dealershipId)) {
     throw new MockApiError(
       `${getRoleLabel(params.role)} does not have access to dealership "${params.dealershipId}".`,
@@ -81,6 +89,7 @@ export function querySalesHealthInDb(
           status: v.status,
           daysInStock,
           hasActiveCampaign,
+          recommendationStatus: rec?.status ?? null,
         }),
         flagExplanation: explainVehicleFlag({
           daysInStock,

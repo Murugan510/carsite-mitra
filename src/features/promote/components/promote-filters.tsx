@@ -5,7 +5,6 @@ import { AGEING_RULES, getAgeingCategoryLabel } from "@/lib/rules/ageing";
 import type {
   AgeingCategory,
   Dealership,
-  OlderModelRiskStatus,
   RecommendationStatus,
 } from "@/types/domain";
 import type { SortOrder } from "@/types/inventory";
@@ -168,30 +167,6 @@ export function PromoteFilters({
             <option value="">Ready &amp; active</option>
             <option value="pending">Ready to promote</option>
             <option value="activated">Active promotion</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor="promote-filter-older"
-            className="mb-1 block text-xs font-medium text-muted-foreground"
-          >
-            Older model
-          </label>
-          <select
-            id="promote-filter-older"
-            value={params.olderModel ?? ""}
-            onChange={(e) =>
-              onFilterChange({
-                olderModel: (e.target.value || undefined) as OlderModelRiskStatus | undefined,
-              })
-            }
-            className={selectClassName}
-          >
-            <option value="">All</option>
-            <option value="older_model">Older Model</option>
-            <option value="not_older">Not Older Model</option>
-            <option value="unknown">Unknown</option>
           </select>
         </div>
 

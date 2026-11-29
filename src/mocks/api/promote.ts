@@ -7,13 +7,16 @@ import {
 } from "@/lib/rules/ageing";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import {
-  canActivateCampaign,
-  canRetryOrCancelCampaign,
+  canAccessModule,
   getAllowedDealershipIds,
   getRoleLabel,
   isDealershipInScope,
 } from "@/lib/rules/permissions";
-import { evaluateRecommendationDecision, explainVehicleFlag } from "@/lib/rules/recommendation";
+import {
+  evaluateRecommendationDecision,
+  explainVehicleFlag,
+  hasPendingFailedActivation,
+} from "@/lib/rules/recommendation";
 import type { Campaign } from "@/types/domain";
 import type { PromoteItem, PromoteQueryParams, PromoteResponse } from "@/types/promote";
 
@@ -47,7 +50,7 @@ export function queryPromoteInDb(
   params: PromoteQueryParams,
   now: Date = new Date(),
 ): PromoteResponse {
-  if (!canActivateCampaign(params.role) && !canRetryOrCancelCampaign(params.role)) {
+  if (!canAccessModule(params.role, "/promote")) {
     throw new MockApiError(`${getRoleLabel(params.role)} does not have access to Promote.`, 403);
   }
 
@@ -99,6 +102,7 @@ export function queryPromoteInDb(
         recommendationStatus: rec.status,
         decision: "activate",
         role: params.role,
+        hasFailedActivation: hasPendingFailedActivation(rec, vehicleCampaigns),
       }).allowed;
 
       return {

@@ -9,7 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatDailyCost, formatDate } from "@/lib/format";
 import { getAgeingActionDescription, type AgeingRule } from "@/lib/rules/ageing";
 import { getRoleLabel } from "@/lib/rules/permissions";
-import { evaluateRecommendationDecision } from "@/lib/rules/recommendation";
+import {
+  evaluateRecommendationDecision,
+  hasPendingFailedActivation,
+} from "@/lib/rules/recommendation";
 import { cn } from "@/lib/utils";
 import type {
   Campaign,
@@ -77,7 +80,10 @@ export function RecommendationPanel({
         <CardContent className="space-y-2">
           <p className="text-sm font-medium">{rule.actionLabel}</p>
           <p className="text-sm text-muted-foreground">
-            Channel: {rule.channel} · Cost: {formatDailyCost(rule.dailyCostEur)}
+            Channel: {rule.channel} · Cost:{" "}
+            {formatDailyCost(rule.dailyCostEur, {
+              noPromotion: rule.action === "standard_monitoring",
+            })}
           </p>
           <p className="text-xs text-muted-foreground">
             No promotional campaign is recommended until a vehicle reaches 60 days in stock.
@@ -87,6 +93,7 @@ export function RecommendationPanel({
     );
   }
 
+  const hasFailedActivation = hasPendingFailedActivation(recommendation, campaigns);
   const activateCheck = evaluateRecommendationDecision({
     vehicleStatus,
     daysInStock,
@@ -94,6 +101,7 @@ export function RecommendationPanel({
     recommendationStatus: recommendation.status,
     decision: "activate",
     role,
+    hasFailedActivation,
   });
   const rejectCheck = evaluateRecommendationDecision({
     vehicleStatus,
@@ -183,11 +191,9 @@ export function RecommendationPanel({
           </p>
         )}
 
-        {recommendation.dailyCostEur === null && (
+        {recommendation.dailyCostEur === null && getAgeingActionDescription(rule.category) && (
           <p className="text-xs text-muted-foreground">
-            {getAgeingActionDescription(rule.category) ??
-              "Requires management review and a tailored promotional strategy."}{" "}
-            Cost must be confirmed with the dealer before external spend.
+            {getAgeingActionDescription(rule.category)}
           </p>
         )}
 
@@ -212,6 +218,19 @@ export function RecommendationPanel({
         )}
 
         {vehicleStatus === "reserved" && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-xs text-muted-foreground"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
+            <span>{activateCheck.reason}</span>
+          </div>
+        )}
+
+        {hasFailedActivation &&
+          activateCheck.errorStatus !== 403 &&
+          vehicleStatus === "available" &&
+          !hasActiveCampaign && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-xs text-muted-foreground"

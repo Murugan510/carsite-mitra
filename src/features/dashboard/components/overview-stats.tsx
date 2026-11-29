@@ -1,5 +1,4 @@
 import { AlertCircle, AlertTriangle, CalendarClock, CarFront, Megaphone } from "lucide-react";
-import Link from "next/link";
 
 import { StatCard } from "@/components/shared/stat-card";
 import { formatEur, formatNumber } from "@/lib/format";
@@ -16,18 +15,7 @@ export function OverviewStats({ totals }: Props) {
         label="Vehicles in stock"
         icon={CarFront}
         value={formatNumber(totals.inStock)}
-        hint={
-          <>
-            {formatNumber(totals.available)} available · {formatNumber(totals.reserved)} reserved
-            {" · "}
-            <Link
-              href="/inventory?olderModel=older_model"
-              className="font-medium text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {formatNumber(totals.olderModelCount)} older model (5+ yrs)
-            </Link>
-          </>
-        }
+        hint={`${formatNumber(totals.available)} available · ${formatNumber(totals.reserved)} reserved`}
       />
       <StatCard
         label="Average days in stock"
@@ -41,7 +29,7 @@ export function OverviewStats({ totals }: Props) {
         value={formatNumber(totals.requiringAttention)}
         hint={
           <>
-            60+ days available with no active campaign
+            Available, 60+ days, no active campaign, awaiting a decision
             {totals.reservedBlockedCount > 0 && (
               <>
                 {" · "}

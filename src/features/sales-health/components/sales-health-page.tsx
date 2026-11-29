@@ -113,7 +113,7 @@ export function SalesHealthPage() {
   return (
     <>
       <PageHeader
-        title="Sales Health"
+        title="Risks"
         description="Ageing risk explanations and recommended next actions for vehicles aged 60+ days."
         actions={headerActions}
       />
@@ -133,7 +133,7 @@ export function SalesHealthPage() {
         />
       ) : error ? (
         <QueryErrorState
-          title="Sales Health is unavailable"
+          title="Risks are unavailable"
           error={error}
           onRetry={() => refetch()}
           isRetrying={isFetching}

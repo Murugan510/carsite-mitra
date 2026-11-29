@@ -129,7 +129,7 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader
-        title="Inventory"
+        title="Stock"
         description="Search, filter and sort vehicles across HSR Layout, Whitefield and Indiranagar."
         actions={headerActions}
       />
@@ -160,7 +160,7 @@ export function InventoryPage() {
           />
         ) : error ? (
           <QueryErrorState
-            title="Inventory is unavailable"
+            title="Stock list is unavailable"
             error={error}
             onRetry={() => refetch()}
             isRetrying={isFetching}

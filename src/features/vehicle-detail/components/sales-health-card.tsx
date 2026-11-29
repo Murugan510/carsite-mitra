@@ -20,7 +20,7 @@ export function SalesHealthCard({ explanation, olderModel }: Props) {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Sales Health</CardTitle>
+          <CardTitle>Risk assessment</CardTitle>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="gap-1.5">
               <span

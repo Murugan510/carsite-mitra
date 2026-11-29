@@ -1,15 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useDemoRole } from "@/lib/demo-role";
-import {
-  campaignKeys,
-  dashboardKeys,
-  inventoryKeys,
-  performanceKeys,
-  promoteKeys,
-  salesHealthKeys,
-  vehicleDetailKeys,
-} from "@/lib/query-keys";
+import { campaignKeys, invalidateAfterCampaignOrVehicleChange } from "@/lib/query-keys";
 import type { CampaignQueryParams } from "@/types/campaigns";
 import type { CancelCampaignInput, RetryCampaignInput } from "@/types/vehicle-detail";
 
@@ -43,17 +35,7 @@ export function useCampaignDetailQuery(campaignId: string | null) {
 
 function useInvalidateCampaignRelated() {
   const queryClient = useQueryClient();
-
-  const invalidateAll = () => {
-    void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
-    void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.all });
-    void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
-    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
-    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
-  };
-
+  const invalidateAll = () => invalidateAfterCampaignOrVehicleChange(queryClient);
   return { onSuccess: invalidateAll, onError: invalidateAll };
 }
 

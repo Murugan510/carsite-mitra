@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CalendarClock, Flame, Megaphone, RotateCw } from "lucide-react";
+import { AlertCircle, Flame, Megaphone, RotateCw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -153,10 +153,10 @@ export function PromotePage() {
         <div className="space-y-6">
           <section
             aria-label="Promote summary"
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid gap-4 sm:grid-cols-3"
           >
             <StatCard
-              label="Vehicles Ready to Promote"
+              label="Ready to promote"
               icon={Megaphone}
               value={formatNumber(data.summary.readyToPromoteCount)}
               hint={`Of ${formatNumber(data.summary.totalEligibleVehicles)} eligible vehicles`}
@@ -173,12 +173,6 @@ export function PromotePage() {
               value={formatNumber(data.summary.failedActivationsCount)}
               tone={data.summary.failedActivationsCount > 0 ? "warning" : "default"}
               hint="Available for retry"
-            />
-            <StatCard
-              label="Older Model context"
-              icon={CalendarClock}
-              value={formatNumber(data.summary.olderModelCount)}
-              hint="Eligible vehicles aged 5+ manufacturing years"
             />
           </section>
 

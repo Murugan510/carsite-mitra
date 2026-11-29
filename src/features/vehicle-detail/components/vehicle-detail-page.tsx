@@ -103,7 +103,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   const isForbidden = error instanceof MockApiError && error.status === 403;
   const fallbackHref = role === "marketing_manager" ? "/promote" : "/inventory";
   const fallbackLabel =
-    role === "marketing_manager" ? "Back to Promote" : "Back to inventory";
+    role === "marketing_manager" ? "Back to Promote" : "Back to stock";
 
   const backLink = (
     <Link
@@ -124,7 +124,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
         description={
           data
             ? `${data.vehicle.stockReference} · ${data.dealership.name}`
-            : "Inspect vehicle lifecycle, Sales Health and recommended intervention."
+            : "Inspect vehicle lifecycle, risk assessment and recommended intervention."
         }
       />
 

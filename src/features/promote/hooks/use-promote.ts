@@ -5,15 +5,7 @@ import {
   decideRecommendation,
   retryCampaign,
 } from "@/features/vehicle-detail/services/vehicle-detail-service";
-import {
-  campaignKeys,
-  dashboardKeys,
-  inventoryKeys,
-  performanceKeys,
-  promoteKeys,
-  salesHealthKeys,
-  vehicleDetailKeys,
-} from "@/lib/query-keys";
+import { invalidateAfterCampaignOrVehicleChange, promoteKeys } from "@/lib/query-keys";
 import type { PromoteQueryParams } from "@/types/promote";
 import type {
   CancelCampaignInput,
@@ -36,17 +28,7 @@ export function usePromoteQuery(params: PromoteQueryParams) {
 
 function useInvalidatePromoteRelated() {
   const queryClient = useQueryClient();
-
-  const invalidateAll = () => {
-    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
-    void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
-    void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.all });
-    void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
-    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
-  };
-
+  const invalidateAll = () => invalidateAfterCampaignOrVehicleChange(queryClient);
   return { onSuccess: invalidateAll, onError: invalidateAll };
 }
 

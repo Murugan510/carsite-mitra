@@ -56,14 +56,22 @@ describe("getDaysInStock", () => {
 
 describe("requiresAttention", () => {
   it.each([
-    ["available", 59, false, false],
-    ["available", 60, false, true],
-    ["reserved", 120, false, false],
-    ["available", 90, true, false],
-    ["sold", 150, false, false],
-  ] as const)("%s, %i days, active campaign %s → %s", (status, daysInStock, hasActiveCampaign, expected) => {
-    expect(requiresAttention({ status, daysInStock, hasActiveCampaign })).toBe(expected);
-  });
+    ["available", 59, false, "pending", false],
+    ["available", 60, false, "pending", true],
+    ["available", 60, false, null, true],
+    ["reserved", 120, false, "pending", false],
+    ["available", 90, true, "activated", false],
+    ["sold", 150, false, "pending", false],
+    ["available", 95, false, "rejected", false],
+    ["available", 95, false, "deferred", false],
+  ] as const)(
+    "%s, %i days, active campaign %s, recommendation %s → %s",
+    (status, daysInStock, hasActiveCampaign, recommendationStatus, expected) => {
+      expect(
+        requiresAttention({ status, daysInStock, hasActiveCampaign, recommendationStatus }),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe("campaign duration and calendar-day calculations", () => {

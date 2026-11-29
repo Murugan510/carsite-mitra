@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canAccessModule,
   canAccessRoute,
   canActivateCampaign,
   canRejectOrDeferRecommendation,
   canRetryOrCancelCampaign,
   getAllowedDealershipIds,
   isDealershipInScope,
+  MODULE_ACCESS,
 } from "./permissions";
 
 describe("role permissions", () => {
@@ -58,6 +60,18 @@ describe("canAccessRoute", () => {
     expect(canAccessRoute("marketing_manager", "/inventory/veh-022")).toBe(true);
     expect(canAccessRoute("dealer_admin", "/sales-health")).toBe(true);
     expect(canAccessRoute("sales_manager", "/sales-health")).toBe(true);
+  });
+
+  it("matches the intended per-role navigation", () => {
+    const visible = (role: "dealer_admin" | "sales_manager" | "marketing_manager") =>
+      (Object.keys(MODULE_ACCESS) as (keyof typeof MODULE_ACCESS)[]).filter((m) =>
+        canAccessModule(role, m),
+      );
+    expect(visible("dealer_admin")).toEqual([
+      "/dashboard", "/inventory", "/sales-health", "/promote", "/campaigns", "/performance",
+    ]);
+    expect(visible("sales_manager")).toEqual(["/dashboard", "/inventory", "/sales-health", "/performance"]);
+    expect(visible("marketing_manager")).toEqual(["/dashboard", "/promote", "/campaigns", "/performance"]);
   });
 
   it("allows all roles on /dashboard, /inventory/[id], and /performance", () => {

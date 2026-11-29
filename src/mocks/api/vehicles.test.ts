@@ -10,9 +10,19 @@ const now = new Date(2026, 10, 29, 12);
 describe("queryVehiclesInDb", () => {
   const db = createSeed(now);
 
-  it("paginates across the full dataset including sold historical records", () => {
+  it("defaults to current stock and exposes sold vehicles only via the status filter", () => {
+    const stock = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, limit: 50 }, now);
+    expect(stock.total).toBe(150);
+    expect(stock.items.every((v) => v.status !== "sold")).toBe(true);
+
+    const sold = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, status: "sold" }, now);
+    expect(sold.total).toBe(2);
+    expect(sold.items.every((v) => v.status === "sold")).toBe(true);
+  });
+
+  it("paginates across the full dataset", () => {
     const page1 = queryVehiclesInDb(db, DEFAULT_INVENTORY_PARAMS, now);
-    expect(page1.total).toBe(152);
+    expect(page1.total).toBe(150);
     expect(page1.page).toBe(1);
     expect(page1.pageSize).toBe(10);
     expect(page1.items).toHaveLength(10);
@@ -50,7 +60,7 @@ describe("queryVehiclesInDb", () => {
 
   it("filters by dealership, status, ageing category, make, and search text", () => {
     const hsr = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, dealershipId: "hsr" }, now);
-    expect(hsr.total).toBe(59);
+    expect(hsr.total).toBe(58);
     expect(hsr.items.every((v) => v.dealershipId === "hsr")).toBe(true);
 
     const aged120 = queryVehiclesInDb(

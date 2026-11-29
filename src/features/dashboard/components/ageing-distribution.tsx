@@ -61,7 +61,7 @@ export function AgeingDistribution({ buckets, total }: Props) {
                     b.dailyCostEur === null ? "italic text-muted-foreground" : "font-medium text-foreground",
                   )}
                 >
-                  {formatDailyCost(b.dailyCostEur)}
+                  {formatDailyCost(b.dailyCostEur, { noPromotion: b.category === "0-59" })}
                 </span>
               </div>
             </li>

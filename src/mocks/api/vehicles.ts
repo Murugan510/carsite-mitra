@@ -1,7 +1,12 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { getAgeingRule, getDaysInStock, requiresAttention } from "@/lib/rules/ageing";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
-import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
+import {
+  canAccessModule,
+  getAllowedDealershipIds,
+  getRoleLabel,
+  isDealershipInScope,
+} from "@/lib/rules/permissions";
 import type { CampaignStatus, Vehicle } from "@/types/domain";
 import type {
   InventoryQueryParams,
@@ -68,6 +73,9 @@ export function queryVehiclesInDb(
   now: Date = new Date(),
 ): VehicleListResponse {
   const role = params.role ?? "dealer_admin";
+  if (!canAccessModule(role, "/inventory")) {
+    throw new MockApiError(`${getRoleLabel(role)} does not have access to the stock list.`, 403);
+  }
   if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
     throw new MockApiError(
       `${getRoleLabel(role)} does not have access to dealership "${params.dealershipId}".`,
@@ -84,6 +92,7 @@ export function queryVehiclesInDb(
     db.campaigns.filter((c) => c.status === "active").map((c) => c.vehicleId),
   );
   const campaignStatusByVehicle = getLatestCampaignStatusByVehicle(db);
+  const recStatusByVehicle = new Map(db.recommendations.map((r) => [r.vehicleId, r.status]));
 
   const scopedVehicles = db.vehicles.filter((v) => isDealershipInScope(role, v.dealershipId));
 
@@ -119,6 +128,7 @@ export function queryVehiclesInDb(
         status: v.status,
         daysInStock,
         hasActiveCampaign,
+        recommendationStatus: recStatusByVehicle.get(v.id) ?? null,
       }),
       campaignStatus: campaignStatusByVehicle.get(v.id) ?? null,
     };
@@ -127,7 +137,8 @@ export function queryVehiclesInDb(
   const search = params.search.trim().toLowerCase();
   const filtered = enriched.filter((item) => {
     if (params.dealershipId && item.dealershipId !== params.dealershipId) return false;
-    if (params.status && item.status !== params.status) return false;
+    // Default view = current stock (available + reserved); sold vehicles only via the status filter.
+    if (params.status ? item.status !== params.status : item.status === "sold") return false;
     if (params.ageingCategory && item.ageingCategory !== params.ageingCategory) return false;
     if (params.olderModel && item.olderModelStatus !== params.olderModel) return false;
     if (params.make && item.make !== params.make) return false;

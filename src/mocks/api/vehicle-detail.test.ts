@@ -116,6 +116,7 @@ describe("vehicle-detail mock API", () => {
     expect(deferred.recommendation?.status).toBe("deferred");
     expect(deferred.recommendation?.decisionNote).toBe("Waiting for showroom photos");
     expect(deferred.campaigns).toHaveLength(0);
+    expect(deferred.flagExplanation.detail).toMatch(/can still be activated/i);
 
     const rejected = decideRecommendationInDb(
       db,
@@ -201,6 +202,16 @@ describe("vehicle-detail mock API", () => {
 
     const afterFail = getVehicleDetailInDb(db, vehicle.id, now);
     expect(afterFail.campaigns[0].status).toBe("activation_failed");
+
+    // A fresh activation must not create a duplicate campaign while the failure awaits retry.
+    expect(() =>
+      decideRecommendationInDb(
+        db,
+        { vehicleId: vehicle.id, recommendationId: recId, decision: "activate", role: "marketing_manager" },
+        now,
+      ),
+    ).toThrow(/retry/i);
+    expect(getVehicleDetailInDb(db, vehicle.id, now).campaigns).toHaveLength(1);
 
     const afterRetry = retryCampaignInDb(
       db,

@@ -93,27 +93,38 @@ export function isDealershipInScope(role: UserRole, dealershipId: string): boole
   return allowed === null || allowed.includes(dealershipId);
 }
 
+const ALL_ROLES: readonly UserRole[] = ["dealer_admin", "sales_manager", "marketing_manager"];
+
 /**
- * Single source of truth for route-level access derived from `ROLE_PERMISSIONS`.
- * Direct URL navigation and role switching both enforce this guard.
+ * Proposed demo module access per role (single source of truth).
+ * Used by navigation, the route guard, role switching and the mock list APIs,
+ * so hiding a link is never the only control.
+ * - `/inventory/[id]` (vehicle detail) is open to all roles: Marketing reaches it from
+ *   Promote. The vehicle-detail API still enforces dealership scope.
  */
+export const MODULE_ACCESS = {
+  "/dashboard": ALL_ROLES,
+  "/inventory": ["dealer_admin", "sales_manager"],
+  "/sales-health": ["dealer_admin", "sales_manager"],
+  "/promote": ["dealer_admin", "marketing_manager"],
+  "/campaigns": ["dealer_admin", "marketing_manager"],
+  "/performance": ALL_ROLES,
+} as const satisfies Record<string, readonly UserRole[]>;
+
+export type AppModule = keyof typeof MODULE_ACCESS;
+
+export function canAccessModule(role: UserRole, appModule: AppModule): boolean {
+  return (MODULE_ACCESS[appModule] as readonly UserRole[]).includes(role);
+}
+
+/** Route-level guard for direct URL navigation and role switching. */
 export function canAccessRoute(role: UserRole, pathname: string): boolean {
-  const perms = ROLE_PERMISSIONS[role];
-  if (
-    pathname === "/campaigns" ||
-    pathname.startsWith("/campaigns/") ||
-    pathname === "/promote" ||
-    pathname.startsWith("/promote/") ||
-    pathname === "/campaign-opportunities" ||
-    pathname.startsWith("/campaign-opportunities/")
-  ) {
-    return perms.activateCampaign || perms.retryOrCancelCampaign;
+  if (pathname.startsWith("/inventory/")) return true; // vehicle detail, scope enforced by API
+  if (pathname === "/campaign-opportunities" || pathname.startsWith("/campaign-opportunities/")) {
+    return canAccessModule(role, "/promote"); // legacy redirect to /promote
   }
-  if (pathname === "/sales-health" || pathname.startsWith("/sales-health/")) {
-    return perms.rejectOrDeferRecommendation;
-  }
-  if (pathname === "/inventory") {
-    return perms.manageDemoVehicleStatus || perms.rejectOrDeferRecommendation;
-  }
-  return true;
+  const matched = (Object.keys(MODULE_ACCESS) as AppModule[]).find(
+    (m) => pathname === m || pathname.startsWith(`${m}/`),
+  );
+  return matched ? canAccessModule(role, matched) : true;
 }

@@ -50,7 +50,7 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
         <CardDescription>Stock health compared across the three locations.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="hidden md:block">
+        <div className="hidden xl:block">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -75,7 +75,7 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
                     </span>
                   </TableHead>
                 ))}
-                <TableHead scope="col" className="hidden w-28 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:table-cell">
+                <TableHead scope="col" className="hidden w-28 text-xs font-semibold uppercase tracking-wider text-muted-foreground 2xl:table-cell">
                   Ageing mix
                 </TableHead>
                 <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -103,7 +103,7 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
                       {formatNumber(d.ageing[b.category])}
                     </TableCell>
                   ))}
-                  <TableCell className="hidden py-3 xl:table-cell">
+                  <TableCell className="hidden py-3 2xl:table-cell">
                     <DealershipAgeingBar dealership={d} buckets={buckets} />
                   </TableCell>
                   <TableCell
@@ -123,7 +123,7 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
           </Table>
         </div>
 
-        <div className="divide-y divide-border md:hidden">
+        <div className="divide-y divide-border xl:hidden">
           {dealerships.map((d) => (
             <div key={d.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
               <div className="flex items-baseline justify-between gap-2">

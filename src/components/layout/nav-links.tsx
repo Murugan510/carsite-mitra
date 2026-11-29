@@ -28,7 +28,7 @@ export function NavLinks({ orientation }: Props) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                  "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
                   active
                     ? "font-semibold text-primary"
                     : "text-muted-foreground hover:text-foreground",

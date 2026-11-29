@@ -25,7 +25,7 @@ const REC_BADGE: Record<
 
 export function SalesHealthList({ items }: Props) {
   return (
-    <ul className="space-y-3" aria-label="Vehicles in Sales Health queue">
+    <ul className="space-y-3" aria-label="Vehicles at risk">
       {items.map((item) => {
         const recMeta = item.recommendationStatus ? REC_BADGE[item.recommendationStatus] : null;
         return (
@@ -47,17 +47,6 @@ export function SalesHealthList({ items }: Props) {
                     {item.year} {item.make} {item.model}
                   </Link>
                   <Badge variant="outline">{getAgeingCategoryLabel(item.ageingCategory)}</Badge>
-                  {item.olderModelStatus === "older_model" && (
-                    <Badge
-                      variant="outline"
-                      className="border-warning/40 bg-warning/10 text-warning-foreground"
-                    >
-                      Older Model
-                    </Badge>
-                  )}
-                  {item.olderModelStatus === "older_model" && item.requiresAttention && (
-                    <Badge variant="secondary">Both signals</Badge>
-                  )}
                   {item.status === "reserved" && <Badge variant="secondary">Reserved</Badge>}
                   {recMeta && <Badge variant={recMeta.variant}>{recMeta.label}</Badge>}
                 </div>
@@ -69,12 +58,6 @@ export function SalesHealthList({ items }: Props) {
 
                 <p className="text-sm font-medium text-foreground">{item.flagExplanation.headline}</p>
                 <p className="text-xs text-muted-foreground">{item.flagExplanation.detail}</p>
-                {item.olderModelStatus === "older_model" && (
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Older Model signal:</span>{" "}
-                    {item.olderModelExplanation}
-                  </p>
-                )}
               </div>
 
               <div className="flex shrink-0 flex-col items-start gap-2 rounded-lg border bg-muted/30 p-3 lg:w-72">

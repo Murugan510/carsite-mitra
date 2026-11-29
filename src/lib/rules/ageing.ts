@@ -2,6 +2,7 @@ import type {
   AgeingCategory,
   CampaignStatus,
   IsoDate,
+  RecommendationStatus,
   RecommendedAction,
   VehicleStatus,
 } from "@/types/domain";
@@ -55,17 +56,18 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     minDays: 120,
     maxDays: null,
     action: "escalated_intervention",
-    actionLabel: "Priority Marketing Intervention",
+    actionLabel: "Escalated promotion / additional marketing intervention",
     channel: "Escalated multi-channel",
     dailyCostEur: null,
   },
 ];
 
-export const PRIORITY_INTERVENTION_DESCRIPTION =
-  "Requires management review and a tailored promotional strategy.";
+/** The brief does not specify the 120+ intervention's form or cost; say so rather than invent one. */
+export const ESCALATED_INTERVENTION_DESCRIPTION =
+  "The brief does not specify the form or cost of this intervention.";
 
 export function getAgeingActionDescription(category: AgeingCategory): string | null {
-  return category === "120+" ? PRIORITY_INTERVENTION_DESCRIPTION : null;
+  return category === "120+" ? ESCALATED_INTERVENTION_DESCRIPTION : null;
 }
 
 /** First threshold at which a promotion is recommended. */
@@ -156,18 +158,25 @@ export function isInStock(status: VehicleStatus): boolean {
 }
 
 /**
- * An available in-stock vehicle requires promotional attention when a promotion
- * threshold applies (60+ days) and it has no active campaign. Reserved vehicles
- * are excluded because campaign activation is blocked while reserved.
+ * Product assumption: a vehicle requires attention when it is awaiting a promotion
+ * decision — available, past a promotion threshold (60+ days), no active campaign,
+ * and its recommendation has not been rejected or deferred.
+ * - Reserved vehicles are excluded because activation is blocked while reserved.
+ * - Rejected/deferred vehicles are excluded because a decision is already recorded;
+ *   they still appear in Risks with their decision shown.
+ * Shared by Dashboard, Stock, Risks and (via the same exclusions) Promote.
  */
 export function requiresAttention(input: {
   status: VehicleStatus;
   daysInStock: number;
   hasActiveCampaign: boolean;
+  recommendationStatus: RecommendationStatus | null;
 }): boolean {
   return (
     input.status === "available" &&
     input.daysInStock >= PROMOTION_THRESHOLD_DAYS &&
-    !input.hasActiveCampaign
+    !input.hasActiveCampaign &&
+    input.recommendationStatus !== "rejected" &&
+    input.recommendationStatus !== "deferred"
   );
 }

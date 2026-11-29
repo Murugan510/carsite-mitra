@@ -1,8 +1,12 @@
-import { Search, X } from "lucide-react";
+"use client";
+
+import { SlidersHorizontal, Search, X } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { AGEING_RULES, getAgeingCategoryLabel } from "@/lib/rules/ageing";
-import type { AgeingCategory, OlderModelRiskStatus, VehicleStatus } from "@/types/domain";
+import { cn } from "@/lib/utils";
+import type { AgeingCategory, VehicleStatus } from "@/types/domain";
 import type { InventoryFacets, InventoryQueryParams } from "@/types/inventory";
 
 type Props = {
@@ -31,12 +35,15 @@ export function InventoryFilters({
   onFilterChange,
   onClearFilters,
 }: Props) {
+  // Local UI state: on phones the dropdowns collapse behind a toggle so results stay above the fold.
+  const [showFilters, setShowFilters] = useState(false);
+
   return (
     <section
-      aria-label="Filter inventory"
+      aria-label="Filter stock"
       className="rounded-xl border bg-card p-4"
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div className="sm:col-span-2">
           <label htmlFor="inventory-search" className="mb-1 block text-xs font-medium text-muted-foreground">
             Search
@@ -57,6 +64,20 @@ export function InventoryFilters({
           </div>
         </div>
 
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="justify-self-start sm:hidden"
+          aria-expanded={showFilters}
+          aria-controls="inventory-filter-fields"
+          onClick={() => setShowFilters((open) => !open)}
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden />
+          {showFilters ? "Hide filters" : hasActiveFilters ? "Filters (active)" : "Filters"}
+        </Button>
+
+        <div id="inventory-filter-fields" className={cn(showFilters ? "contents" : "hidden", "sm:contents")}>
         <div>
           <label htmlFor="filter-dealership" className="mb-1 block text-xs font-medium text-muted-foreground">
             Dealership
@@ -94,7 +115,7 @@ export function InventoryFilters({
             }
             className={selectClassName}
           >
-            <option value="">All statuses</option>
+            <option value="">In stock (available + reserved)</option>
             <option value="available">Available</option>
             <option value="reserved">Reserved</option>
             <option value="sold">Sold</option>
@@ -142,26 +163,6 @@ export function InventoryFilters({
             ))}
           </select>
         </div>
-
-        <div>
-          <label htmlFor="filter-older-model" className="mb-1 block text-xs font-medium text-muted-foreground">
-            Older model
-          </label>
-          <select
-            id="filter-older-model"
-            value={params.olderModel ?? ""}
-            onChange={(e) =>
-              onFilterChange({
-                olderModel: (e.target.value || undefined) as OlderModelRiskStatus | undefined,
-              })
-            }
-            className={selectClassName}
-          >
-            <option value="">All</option>
-            <option value="older_model">Older Model</option>
-            <option value="not_older">Not Older Model</option>
-            <option value="unknown">Unknown</option>
-          </select>
         </div>
       </div>
 

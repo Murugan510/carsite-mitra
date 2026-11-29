@@ -62,6 +62,7 @@ export function buildDashboardOverview(
     (c) => c.status === "active" && stockById.has(c.vehicleId),
   );
   const vehiclesWithActiveCampaign = new Set(activeCampaigns.map((c) => c.vehicleId));
+  const recStatusByVehicle = new Map(db.recommendations.map((r) => [r.vehicleId, r.status]));
 
   const stockWithAttention = stock.map((s) => ({
     ...s,
@@ -69,6 +70,7 @@ export function buildDashboardOverview(
       status: s.vehicle.status,
       daysInStock: s.daysInStock,
       hasActiveCampaign: vehiclesWithActiveCampaign.has(s.vehicle.id),
+      recommendationStatus: recStatusByVehicle.get(s.vehicle.id) ?? null,
     }),
   }));
 

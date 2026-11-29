@@ -1,36 +1,125 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Carsite Mitra — 120-Day Vehicle Sales Accelerator
 
-## Getting Started
+A frontend prototype for TheCarSite's Senior Frontend Engineer case study. It helps a dealer group (150 vehicles, 3 dealerships) monitor inventory ageing, decide on rule-based promotional interventions, and follow the resulting campaigns.
 
-First, run the development server:
+> **Scope:** Frontend only. All data comes from a deterministic, in-browser **mock API**; there is no backend, authentication or real advertising integration. "Carsite Mitra" is our name for this solution, not an official TheCarSite product.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000 (redirects to /dashboard)
+npm test           # Vitest unit tests: business rules + mock API
+npm run lint
+npm run typecheck
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The **Demo role** selector in the header switches between Dealer Admin, Sales Manager (HSR Layout only) and Marketing Manager. Mock data resets on page reload.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it answers the brief's five questions
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Question | Where |
+| --- | --- |
+| 1. What vehicles do I have in stock? | **Dashboard** totals and **Stock** list (search, filter, sort, paginate) |
+| 2. Which are becoming difficult to sell? | Ageing bands on the Dashboard; **Risks** lists every in-stock vehicle aged 60+ days |
+| 3. Which need immediate attention? | Dashboard **Needs attention** queue: available, 60+ days, no active campaign, no recorded decision |
+| 4. What marketing action should I take? | Rule-based recommendation with channel and stated cost on the vehicle page and in **Promote** |
+| 5. Is the action improving likelihood of sale? | **Insights**: campaign outcomes with sample data, explicitly *not* causal |
 
-## Learn More
+## Modules and roles
 
-To learn more about Next.js, take a look at the following resources:
+| Module (route) | Purpose | Dealer Admin | Sales Manager | Marketing Manager |
+| --- | --- | :-: | :-: | :-: |
+| Dashboard (`/dashboard`) | Stock, average age, ageing bands, attention queue, active campaigns | ✓ | ✓ | ✓ |
+| Stock (`/inventory`) | Server-side search/filter/sort/pagination (10/20/50) | ✓ | ✓ | |
+| Vehicle page (`/inventory/[id]`) | History, why flagged, recommendation, activate/reject/defer, campaign status | ✓ | ✓ | ✓ |
+| Risks (`/sales-health`) | Every 60+ day vehicle with its flag explanation and decision status | ✓ | ✓ | |
+| Promote (`/promote`) | Marketing workspace: promotion-ready vehicles, activate, retry | ✓ | | ✓ |
+| Campaigns (`/campaigns`) | Campaign list, history, retry and cancel | ✓ | | ✓ |
+| Insights (`/performance`) | Campaign outcomes and sample funnel (illustrative only) | ✓ | ✓ | ✓ |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The roles and this matrix are a **proposed demo policy**; the brief only says users have different responsibilities. Access is defined once (`MODULE_ACCESS` in `src/lib/rules/permissions.ts`) and enforced by the navigation, the route guard **and** the mock API. Dealership scoping (Sales Manager → HSR Layout) is enforced in the mock API.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Architecture
 
-## Deploy on Vercel
+```mermaid
+flowchart LR
+  subgraph Next["Next.js App Router"]
+    R["app/(app)/*/page.tsx<br/>Server Components"] --> FP["Feature page<br/>Client Component"]
+  end
+  FP --> H["Feature hooks<br/>TanStack Query"]
+  FP -. "search, filters, sort,<br/>page, page size" .-> URL[("URL search params")]
+  FP -. "dialogs, drafts" .-> LS[("useState")]
+  H --> S["Services<br/>(swap point for a real API)"]
+  S --> API["Mock API handlers<br/>validation · permissions · scoping<br/>filter/sort/paginate · mutations"]
+  API --> RULES["src/lib/rules<br/>pure, unit-tested business rules"]
+  H -.-> RULES
+  API --> DB[("In-memory mock DB<br/>current state + append-only history")]
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Feature-based structure:** `src/features/<module>/{components,hooks,services,utils}`; shared UI in `src/components`; shared rules and helpers in `src/lib`; mock backend in `src/mocks`.
+- **Server state:** TanStack Query with role-aware query keys that include every parameter affecting results. After any vehicle, recommendation or campaign mutation, one helper invalidates all affected caches. On success, the mutation response is written straight to the vehicle's cache.
+- **URL state** owns Stock, Risks, Promote and Campaigns criteria. Each feature parses and validates its params in one place, with safe defaults. Text search is debounced (250 ms).
+- **Same rules in UI and "backend":** `evaluateRecommendationDecision` drives disabled states and explanations in the UI *and* the authoritative check in the mock API.
+- **Persistence model:** current-state entities (Vehicle, Recommendation, Campaign) plus append-only `InventoryHistoryRecord` / `CampaignHistoryRecord`. Each mutation updates the entity and appends history in the same call. This is **not** event sourcing.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Business rules (from the brief: illustrative)
+
+| Days in stock | Suggested action | Stated cost |
+| --- | --- | --- |
+| 0–59 | Standard listing and monitoring | No paid promotion |
+| 60–89 | Social media promotion | €50/day |
+| 90–119 | Enhanced TikTok promotion | €100/day |
+| 120+ | Escalated promotion / additional marketing intervention | **Not specified** (never invented) |
+
+All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation engine is deterministic and explainable; it is **not** AI or ML.
+
+### Assumptions (labelled in the UI where relevant)
+
+- **In stock** = available or reserved. **Days in stock** = whole calendar days since the vehicle was added, always derived. **Average** = mean across in-stock vehicles.
+- **Requiring attention** = available, 60+ days, no active campaign, recommendation not rejected/deferred.
+- **Reserved** vehicles stay in stock and ageing metrics, but activation is blocked.
+- **Deferred** = postponed (can still be activated); **rejected** = declined (cannot be activated).
+- **Insights** spend = stated daily cost × days active (elapsed, not a planned total). Impressions, clicks and enquiries are **sample data**. Attribution needs a converted enquiry on a sold vehicle; only 2 historical sold examples exist, so rates are illustrative and prove no causal lift.
+- **Locations** (HSR Layout, Whitefield, Indiranagar, Bengaluru) and the **roles** are our demo choices.
+
+## Operational scenarios: how to demo
+
+| Brief scenario | Behaviour |
+| --- | --- |
+| Sold while a campaign is active | Vehicle page → *Mark as sold*: the campaign is stopped, history appended, and the vehicle leaves stock metrics |
+| Vehicle reserved | *Mark as reserved*: activation blocked (409) with an explanation; still counted in stock and Risks |
+| Activation fails | Tick *Simulate channel activation failure* → failed campaign persisted; **Retry** is offered and a duplicate activation is blocked |
+| Data delayed / unavailable | Skeletons, error state with retry, "Updated HH:MM" plus manual refresh; a failed request is never shown as zero stock |
+| Dealer declines | Reject or defer with an optional note; recorded with role and time |
+| No permission | Switch to Sales Manager and try to activate: action disabled with a reason, and the mock API returns 403 |
+
+A good demo vehicle is `veh-002` (WFD-001): exactly **60 days**, available and never promoted. The first six seeded vehicles sit on the boundaries 59, 60, 89, 90, 119 and 120 days.
+
+## Scale: 150, 1,500, 15,000 vehicles
+
+Search, filtering, sorting and pagination happen in the API over the full dataset. The browser only receives one page (at most 50 rows) plus small facets and summaries; the Dashboard receives aggregates, not records. At an illustrative ~2 KB per record, the full dataset would be ~0.3 / 3 / 30 MB, so shipping it to the client does not scale. The paged contract stays the same at every size. With a real backend, indexed queries carry the load. Virtualisation isn't needed for a 50-row page. *The mock API demonstrates the contract, not production performance.*
+
+## Testing
+
+`npm test` runs **104 Vitest unit tests** covering:
+
+- Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
+- Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer
+- Mock API: full-dataset filter/sort/paginate, dealership scoping, module access (403), sold-stops-campaign, retry/cancel, append-only history, dashboard totals reconciling with dealership and stock-list totals
+- URL param parsing with invalid-value fallbacks, role-aware query keys, and cache invalidation
+
+**Not yet covered** (next steps): component tests (React Testing Library), end-to-end flows (Playwright: stock → vehicle → activate → failure → retry → sold), and automated accessibility checks (axe).
+
+## Two-week plan and what's deferred
+
+**Week 1:** foundation, app shell, mock API contract, Dashboard, Stock list with URL state.
+**Week 2:** vehicle page and the recommendation → campaign workflow, including failure, conflict and permission states; Campaigns; basic Insights; tests; responsive and accessibility pass.
+
+**Deferred:** real backend and auth, server-side prefetch/hydration, persistent role selection, saved filters, notifications, real ad-platform integrations, attribution methodology, and the 120+ intervention's cost and process (needs business input).
+
+## Further reading
+
+- `docs/PROJECT_CONTEXT.md`: full design record (requirements, estimation, schema, APIs, evaluation)
+- `CLAUDE.md`: architecture and coding conventions

@@ -8,9 +8,9 @@ export function DashboardSkeleton() {
           <Skeleton key={i} className="h-32 rounded-xl" />
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-5">
-        <Skeleton className="h-80 rounded-xl xl:col-span-2" />
-        <Skeleton className="h-80 rounded-xl xl:col-span-3" />
+      <div className="grid gap-6 2xl:grid-cols-5">
+        <Skeleton className="h-80 rounded-xl 2xl:col-span-2" />
+        <Skeleton className="h-80 rounded-xl 2xl:col-span-3" />
       </div>
       <Skeleton className="h-56 rounded-xl" />
       <Skeleton className="h-48 rounded-xl" />

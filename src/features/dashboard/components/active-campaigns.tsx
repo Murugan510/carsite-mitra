@@ -17,9 +17,11 @@ import type { ActiveCampaignItem } from "@/types/dashboard";
 type Props = {
   items: ActiveCampaignItem[];
   total: number;
+  /** Hide the module link for roles that cannot open Campaigns. */
+  showCampaignsLink?: boolean;
 };
 
-export function ActiveCampaigns({ items, total }: Props) {
+export function ActiveCampaigns({ items, total, showCampaignsLink = true }: Props) {
   return (
     <Card>
       <CardHeader>
@@ -29,6 +31,7 @@ export function ActiveCampaigns({ items, total }: Props) {
             ? `Latest ${items.length} of ${formatNumber(total)} active campaigns.`
             : "Campaigns currently running, most recent first."}
         </CardDescription>
+        {showCampaignsLink && (
         <CardAction>
           <Link
             href="/campaigns"
@@ -38,6 +41,7 @@ export function ActiveCampaigns({ items, total }: Props) {
             <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         </CardAction>
+        )}
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (

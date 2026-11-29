@@ -38,18 +38,15 @@ describe("cross-module dealership scope", () => {
       { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", limit: 50 },
       now,
     );
-    expect(inventory.total).toBe(59);
+    // Stock list default (in stock) reconciles with the Dashboard in-stock total.
+    expect(inventory.total).toBe(dashboard.totals.inStock);
     expect(inventory.facets.dealerships.map((d) => d.id)).toEqual(["hsr"]);
     expect(inventory.items.every((v) => v.dealershipId === "hsr")).toBe(true);
 
-    const campaigns = queryCampaignsInDb(
-      db,
-      { ...DEFAULT_CAMPAIGN_PARAMS, role: "sales_manager", limit: 50 },
-      now,
-    );
-    expect(campaigns.facets.dealerships.map((d) => d.id)).toEqual(["hsr"]);
-    expect(campaigns.items.every((c) => c.dealershipId === "hsr")).toBe(true);
-    expect(campaigns.summary.active).toBe(dashboard.totals.activeCampaigns);
+    // Campaigns is a Marketing / Admin module: the API refuses Sales Manager (not just the nav).
+    expect(() =>
+      queryCampaignsInDb(db, { ...DEFAULT_CAMPAIGN_PARAMS, role: "sales_manager", limit: 50 }, now),
+    ).toThrow(/does not have access/);
 
     const performance = buildPerformanceOverview(db, now, "sales_manager");
     expect(performance.byDealership.map((d) => d.dealershipId)).toEqual(["hsr"]);

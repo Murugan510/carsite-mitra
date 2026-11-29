@@ -43,8 +43,20 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
   | 90–119   | Enhanced TikTok promotion                               | €100/day          |
   | 120+     | Escalated promotion / additional marketing intervention | **not specified** |
 
-  A cost that isn't specified is `null` in data and shows as "Not specified" in the UI. Campaign duration isn't specified either, so there's no duration field and no total-cost calculation.
+  A cost that isn't specified is `null` in data and shows as "Not specified" in the UI. The 0–59 band shows "No paid promotion". Campaign duration isn't specified either, so there's no planned duration and no planned total cost. Insights shows only elapsed spend to date (see the product assumptions below). The 120+ label is the brief's wording; no review process or cost is invented for it.
 - **Demo roles** (proposed, see PROJECT_CONTEXT.md §1.4): Dealer Admin, Sales Manager and Marketing Manager. The permission map lives in one module. Frontend checks are for UX only; the mock API enforces permissions.
+- **Navigation and module access** (`MODULE_ACCESS` in `src/lib/rules/permissions.ts`, which the nav, route guard and list APIs all use):
+
+  | Label (route)            | Dealer Admin | Sales Manager | Marketing Manager |
+  | ------------------------ | :----------: | :-----------: | :---------------: |
+  | Dashboard (`/dashboard`) | ✓ | ✓ | ✓ |
+  | Stock (`/inventory`)     | ✓ | ✓ |   |
+  | Risks (`/sales-health`)  | ✓ | ✓ |   |
+  | Promote (`/promote`)     | ✓ |   | ✓ |
+  | Campaigns (`/campaigns`) | ✓ |   | ✓ |
+  | Insights (`/performance`)| ✓ | ✓ | ✓ |
+
+  The vehicle page (`/inventory/[id]`) is open to all roles. The API still enforces dealership scope there; the Sales Manager is limited to HSR Layout. Routes keep their original paths; only the labels changed.
 
 - A vehicle can have **multiple recommendations and multiple campaigns**.
 - Inventory history and campaign history are **event-based**, modelled as **current-state entities plus append-only history records**. This is *not* full Event Sourcing:
@@ -141,7 +153,8 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 
 - Search, filtering, sorting and pagination run **server-side**, in the mock API. The client sends params and renders the page it gets back. It never filters or sorts the full dataset itself.
 - Page size defaults to **10**. The options are **10, 20 and 50**.
-- It uses a standard table with pagination. **No virtualisation** for now.
+- It uses a standard table with pagination at `xl` and above, and a card list with a sort select below `xl`; filters collapse behind a toggle on phones. **No virtualisation** for now (at most 50 rows are rendered).
+- Shared cache invalidation after any vehicle, recommendation or campaign mutation goes through `invalidateAfterCampaignOrVehicleChange` in `src/lib/query-keys.ts`.
 - **`InventoryPage` owns data fetching** through feature hooks. Table components are **presentation-only**: they take typed props and raise callbacks, with no queries and no URL access.
 
 ## Data layer
@@ -162,10 +175,16 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 
 ### Product assumptions (shown in the UI where relevant)
 
-- **In stock** means status `available` or `reserved`. Sold vehicles are excluded.
+- **In stock** means status `available` or `reserved`. Sold vehicles are excluded, including from the Stock list's default view (they're reachable via the status filter).
 - **Days in stock** is the number of whole calendar days from `dateAdded` to today. It's always derived, never stored.
 - **Average days in stock** is the mean days in stock across in-stock vehicles, rounded to one decimal.
-- **Requiring attention** means an in-stock vehicle that's 60+ days old (a promotion threshold applies) with no active campaign.
+- **Requiring attention** (`requiresAttention` in `src/lib/rules/ageing.ts`) means awaiting a decision: `available`, 60+ days, no active campaign, and the recommendation isn't `rejected` or `deferred`. Dashboard, Stock, Risks and Promote all use this definition.
+- **Ageing vs attention vs eligible:** Risks lists every in-stock vehicle aged 60+ days, including reserved, rejected and deferred ones, with their status shown. "Requiring attention" is the subset above. Activation eligibility is decided by `evaluateRecommendationDecision`.
+- **Decisions:** *rejected* means declined, so it can't be activated. *Deferred* means postponed, so it can still be activated from the vehicle page. *Reserved* blocks activation (a demo assumption).
+- **Failed activation:** while a recommendation's linked campaign is `activation_failed`, a new activation is blocked (409) and the user is pointed to **Retry**. This prevents duplicate campaign records.
+- **Spend to date** (Insights) = stated daily cost × days active, with a minimum of 1 day. It's elapsed spend, not a planned total, because campaign duration isn't specified.
+- **Older Model signal** (5+ years since manufacture) is a demo assumption that isn't in the brief. It flags most of the seeded stock, so it appears only as secondary context on the vehicle page, not in dashboards, summaries or list filters. The API `olderModel` query param is kept but has no UI.
+- **Idempotency:** the UI disables action buttons while a mutation is pending. The activation request carries an idempotency key that is reset after each attempt. Duplicate protection really comes from the server-side "already active" and "failed activation pending" checks.
 
 ## Coding conventions
 

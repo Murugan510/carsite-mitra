@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 import type { CampaignQueryParams } from "@/types/campaigns";
 import type { UserRole } from "@/types/domain";
 import type { InventoryQueryParams } from "@/types/inventory";
@@ -42,6 +44,31 @@ export const salesHealthKeys = {
   all: ["sales-health"] as const,
   list: (params: SalesHealthQueryParams) => [...salesHealthKeys.all, "list", params] as const,
 };
+
+/**
+ * Vehicle status, recommendation and campaign mutations affect every module's view of
+ * stock, so all server-state caches are invalidated after success *and* failure
+ * (a 409/503 still changes authoritative state, e.g. a persisted failed activation).
+ * `except` lets a caller skip a key it has just written via `setQueryData`.
+ */
+export function invalidateAfterCampaignOrVehicleChange(
+  queryClient: QueryClient,
+  except: readonly (readonly string[])[] = [],
+): void {
+  const all = [
+    vehicleDetailKeys.all,
+    inventoryKeys.all,
+    dashboardKeys.all,
+    campaignKeys.all,
+    performanceKeys.all,
+    salesHealthKeys.all,
+    promoteKeys.all,
+  ];
+  for (const key of all) {
+    if (except.some((e) => e[0] === key[0])) continue;
+    void queryClient.invalidateQueries({ queryKey: key });
+  }
+}
 
 export const promoteKeys = {
   all: ["promote"] as const,

@@ -21,7 +21,7 @@ export function RouteGuard({ children }: { children: ReactNode }) {
   if (!allowed) {
     return (
       <div role="status" className="py-12 text-center text-sm text-muted-foreground">
-        Redirecting to Overview…
+        Redirecting to Dashboard…
       </div>
     );
   }

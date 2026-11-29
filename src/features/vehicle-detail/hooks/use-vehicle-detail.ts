@@ -1,15 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useDemoRole } from "@/lib/demo-role";
-import {
-  campaignKeys,
-  dashboardKeys,
-  inventoryKeys,
-  performanceKeys,
-  promoteKeys,
-  salesHealthKeys,
-  vehicleDetailKeys,
-} from "@/lib/query-keys";
+import { invalidateAfterCampaignOrVehicleChange, vehicleDetailKeys } from "@/lib/query-keys";
 import type { UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
@@ -40,24 +32,14 @@ function useInvalidateRelated(vehicleId: string) {
   const queryClient = useQueryClient();
 
   const onSuccess = (updated: VehicleDetail) => {
+    // The mutation response is authoritative for this vehicle; everything else is refetched.
     queryClient.setQueryData(vehicleDetailKeys.detail(vehicleId, role), updated);
-    void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-    void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
-    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
-    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
-    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
+    invalidateAfterCampaignOrVehicleChange(queryClient, [vehicleDetailKeys.all]);
   };
 
   const onError = () => {
     // Refetch on 409 conflicts or persisted 503 activation_failed state.
-    void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.all });
-    void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-    void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
-    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
-    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
-    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
+    invalidateAfterCampaignOrVehicleChange(queryClient);
   };
 
   return { onSuccess, onError };

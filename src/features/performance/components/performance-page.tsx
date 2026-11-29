@@ -44,7 +44,7 @@ export function PerformancePage() {
   return (
     <>
       <PageHeader
-        title="Performance"
+        title="Insights"
         description={`Campaign activity and demo outcome indicators · Viewing as ${getRoleLabel(role)}.`}
         actions={headerActions}
       />
@@ -58,7 +58,7 @@ export function PerformancePage() {
         </>
       ) : error ? (
         <QueryErrorState
-          title="Performance analytics are unavailable"
+          title="Insights are unavailable"
           error={error}
           onRetry={() => refetch()}
           isRetrying={isFetching}
@@ -67,7 +67,7 @@ export function PerformancePage() {
         <EmptyState
           icon={BarChart3}
           title="No campaign data yet"
-          description="Activate a campaign from Inventory to start tracking performance indicators."
+          description="Activate a campaign from Promote or a vehicle’s detail page to start tracking indicators."
         />
       ) : (
         <div className="space-y-6">

@@ -36,6 +36,21 @@ export type CampaignLifecycleSummary = {
 };
 
 /**
+ * True when the recommendation's linked campaign failed to activate and has not been
+ * retried successfully. Activation is then blocked so the failure is resolved via retry
+ * rather than by creating a duplicate campaign.
+ */
+export function hasPendingFailedActivation(
+  recommendation: { campaignId: string | null } | null | undefined,
+  campaigns: readonly Pick<Campaign, "id" | "status">[],
+): boolean {
+  if (!recommendation?.campaignId) return false;
+  return campaigns.some(
+    (c) => c.id === recommendation.campaignId && c.status === "activation_failed",
+  );
+}
+
+/**
  * Derives the vehicle's promotional lifecycle state strictly from existing
  * campaign records and vehicle status — never inferred from vehicle age alone.
  */
@@ -117,9 +132,9 @@ export function explainVehicleFlag(input: {
 
   const decisionSuffix =
     input.recommendationStatus === "rejected"
-      ? " Recommendation was rejected; you may still review or activate later."
+      ? " Recommendation was rejected, so it is excluded from the attention and promotion queues."
       : input.recommendationStatus === "deferred"
-        ? " Recommendation is currently deferred."
+        ? " Recommendation is deferred; it can still be activated from this page when ready."
         : "";
 
   return {
@@ -145,6 +160,8 @@ export function evaluateRecommendationDecision(input: {
   recommendationStatus: RecommendationStatus;
   decision: RecommendationDecision;
   role: UserRole;
+  /** The recommendation's latest campaign failed to activate and is awaiting retry. */
+  hasFailedActivation?: boolean;
 }): DecisionEligibility {
   if (input.vehicleStatus === "sold") {
     return {
@@ -185,13 +202,22 @@ export function evaluateRecommendationDecision(input: {
         errorStatus: 409,
       };
     }
-    if (input.recommendationStatus === "rejected" || input.recommendationStatus === "deferred") {
+    if (input.hasFailedActivation) {
       return {
         allowed: false,
-        reason: `Recommendation is currently ${input.recommendationStatus} and cannot be activated.`,
+        reason:
+          "The previous activation failed. Retry that campaign instead of creating a duplicate.",
         errorStatus: 409,
       };
     }
+    if (input.recommendationStatus === "rejected") {
+      return {
+        allowed: false,
+        reason: "Recommendation was rejected and cannot be activated.",
+        errorStatus: 409,
+      };
+    }
+    // Deferred = postponed, not declined: it may be activated later.
     return { allowed: true, reason: null, errorStatus: null };
   }
 

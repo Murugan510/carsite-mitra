@@ -28,6 +28,8 @@ type Props = {
   items: AttentionItem[];
   total: number;
   reservedBlockedCount?: number;
+  /** Hide the module link for roles that cannot open Stock. */
+  showStockLink?: boolean;
 };
 
 function ReservedNotice() {
@@ -39,15 +41,20 @@ function ReservedNotice() {
   );
 }
 
-export function AttentionQueue({ items, total, reservedBlockedCount = 0 }: Props) {
+export function AttentionQueue({
+  items,
+  total,
+  reservedBlockedCount = 0,
+  showStockLink = true,
+}: Props) {
   return (
     <Card className="h-full">
       <CardHeader>
         <CardTitle>Needs attention</CardTitle>
         <CardDescription>
           {total > items.length
-            ? `Oldest ${items.length} of ${formatNumber(total)} eligible vehicles past a promotion threshold with no active campaign.`
-            : "Eligible vehicles past a promotion threshold with no active campaign, oldest first."}
+            ? `Oldest ${items.length} of ${formatNumber(total)} available vehicles past a promotion threshold, with no active campaign and no recorded decision.`
+            : "Available vehicles past a promotion threshold, with no active campaign and no recorded decision, oldest first."}
           {reservedBlockedCount > 0 && (
             <>
               {" "}
@@ -59,26 +66,28 @@ export function AttentionQueue({ items, total, reservedBlockedCount = 0 }: Props
             </>
           )}
         </CardDescription>
-        <CardAction>
-          <Link
-            href="/inventory"
-            className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-primary transition-colors hover:text-primary/80 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            View inventory
-            <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-        </CardAction>
+        {showStockLink && (
+          <CardAction>
+            <Link
+              href="/inventory"
+              className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-primary transition-colors hover:text-primary/80 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              View stock
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (
           <EmptyState
             icon={CheckCircle2}
             title="No vehicles need attention"
-            description="Every vehicle aged 60+ days has an active campaign."
+            description="No available vehicle aged 60+ days is awaiting a promotion decision."
           />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -148,7 +157,7 @@ export function AttentionQueue({ items, total, reservedBlockedCount = 0 }: Props
               </Table>
             </div>
 
-            <ul className="divide-y divide-border md:hidden">
+            <ul className="divide-y divide-border lg:hidden">
               {items.map((item) => (
                 <li key={item.vehicleId} className="space-y-2 py-3.5 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-3">

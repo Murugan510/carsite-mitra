@@ -13,9 +13,17 @@ export function formatEur(value: number): string {
   return eur.format(value);
 }
 
-/** Daily cost for display. `null` means cost is not yet determined. */
-export function formatDailyCost(value: number | null): string {
-  return value === null ? "Cost to be determined" : `${eur.format(value)}/day`;
+/**
+ * Daily cost for display.
+ * - `noPromotion`: the 0–59 day band (standard listing) has no paid promotion.
+ * - `null`: the brief does not specify a cost (e.g. 120+ days). Never guessed.
+ */
+export function formatDailyCost(
+  value: number | null,
+  options: { noPromotion?: boolean } = {},
+): string {
+  if (options.noPromotion) return "No paid promotion";
+  return value === null ? "Not specified" : `${eur.format(value)}/day`;
 }
 
 export function formatNumber(value: number): string {

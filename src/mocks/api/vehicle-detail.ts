@@ -7,7 +7,11 @@ import {
   isDealershipInScope,
   ROLE_PERMISSIONS,
 } from "@/lib/rules/permissions";
-import { evaluateRecommendationDecision, explainVehicleFlag } from "@/lib/rules/recommendation";
+import {
+  evaluateRecommendationDecision,
+  explainVehicleFlag,
+  hasPendingFailedActivation,
+} from "@/lib/rules/recommendation";
 import type { Campaign, UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
@@ -121,6 +125,7 @@ export function decideRecommendationInDb(
     recommendationStatus: recommendation.status,
     decision: input.decision,
     role: input.role,
+    hasFailedActivation: hasPendingFailedActivation(recommendation, db.campaigns),
   });
 
   if (!eligibility.allowed) {

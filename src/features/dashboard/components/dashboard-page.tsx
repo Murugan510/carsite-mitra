@@ -6,7 +6,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
+import { useDemoRole } from "@/lib/demo-role";
 import { formatTime } from "@/lib/format";
+import { canAccessModule } from "@/lib/rules/permissions";
 
 import { useDashboardOverview } from "../hooks/use-dashboard-overview";
 import { ActiveCampaigns } from "./active-campaigns";
@@ -18,6 +20,7 @@ import { OverviewStats } from "./overview-stats";
 
 export function DashboardPage() {
   const { data, error, isPending, isFetching, refetch } = useDashboardOverview();
+  const { role } = useDemoRole();
 
   const refreshAction = (
     <>
@@ -34,8 +37,8 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Overview"
-        description="Inventory health across HSR Layout, Whitefield and Indiranagar."
+        title="Dashboard"
+        description="Stock health for the dealerships in your role’s scope."
         actions={refreshAction}
       />
 
@@ -46,7 +49,7 @@ export function DashboardPage() {
         </>
       ) : error ? (
         <QueryErrorState
-          title="Inventory overview is unavailable"
+          title="Dashboard data is unavailable"
           error={error}
           onRetry={() => refetch()}
           isRetrying={isFetching}
@@ -60,20 +63,25 @@ export function DashboardPage() {
       ) : (
         <div className="space-y-6">
           <OverviewStats totals={data.totals} />
-          <div className="grid gap-6 xl:grid-cols-5">
-            <div className="xl:col-span-2">
+          <div className="grid gap-6 2xl:grid-cols-5">
+            <div className="2xl:col-span-2">
               <AgeingDistribution buckets={data.ageing} total={data.totals.inStock} />
             </div>
-            <div className="min-w-0 xl:col-span-3">
+            <div className="min-w-0 2xl:col-span-3">
               <AttentionQueue
                 items={data.attentionQueue}
                 total={data.totals.requiringAttention}
                 reservedBlockedCount={data.totals.reservedBlockedCount}
+                showStockLink={canAccessModule(role, "/inventory")}
               />
             </div>
           </div>
           <DealershipBreakdown dealerships={data.dealerships} buckets={data.ageing} />
-          <ActiveCampaigns items={data.activeCampaigns} total={data.totals.activeCampaigns} />
+          <ActiveCampaigns
+            items={data.activeCampaigns}
+            total={data.totals.activeCampaigns}
+            showCampaignsLink={canAccessModule(role, "/campaigns")}
+          />
         </div>
       )}
     </>

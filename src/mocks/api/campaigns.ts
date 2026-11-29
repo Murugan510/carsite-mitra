@@ -1,6 +1,11 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { AGEING_RULES, getDaysInStock } from "@/lib/rules/ageing";
-import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
+import {
+  canAccessModule,
+  getAllowedDealershipIds,
+  getRoleLabel,
+  isDealershipInScope,
+} from "@/lib/rules/permissions";
 import type {
   CampaignDetail,
   CampaignListItem,
@@ -75,6 +80,9 @@ export function queryCampaignsInDb(
   now: Date = new Date(),
 ): CampaignListResponse {
   const role = params.role ?? "dealer_admin";
+  if (!canAccessModule(role, "/campaigns")) {
+    throw new MockApiError(`${getRoleLabel(role)} does not have access to Campaigns.`, 403);
+  }
   if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
     throw new MockApiError(
       `${getRoleLabel(role)} does not have access to dealership "${params.dealershipId}".`,

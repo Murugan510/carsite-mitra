@@ -64,14 +64,6 @@ export function PromoteList({ items, isMutating, onActivate, onRetry, onCancel }
                     {item.make} {item.model}
                   </Link>
                   <Badge variant="outline">{getAgeingCategoryLabel(item.ageingCategory)}</Badge>
-                  {item.olderModelStatus === "older_model" && (
-                    <Badge
-                      variant="outline"
-                      className="border-warning/40 bg-warning/10 text-warning-foreground"
-                    >
-                      Older Model
-                    </Badge>
-                  )}
                   <Badge variant={recMeta.variant}>{recMeta.label}</Badge>
                   {campaignMeta && (
                     <Badge variant={campaignMeta.variant}>Campaign: {campaignMeta.label}</Badge>
@@ -85,12 +77,6 @@ export function PromoteList({ items, isMutating, onActivate, onRetry, onCancel }
 
                 <p className="text-sm font-medium text-foreground">{item.flagExplanation.headline}</p>
                 <p className="text-xs text-muted-foreground">{item.flagExplanation.detail}</p>
-                {item.olderModelStatus === "older_model" && (
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Older Model context:</span>{" "}
-                    {item.olderModelExplanation}
-                  </p>
-                )}
               </div>
 
               <div className="flex shrink-0 flex-col items-start gap-2.5 rounded-lg border bg-muted/30 p-3 lg:w-76">
