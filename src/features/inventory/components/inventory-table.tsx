@@ -91,6 +91,7 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
               sortOrder={sortOrder}
               onSortChange={onSortChange}
             />
+            <TableHead scope="col" className="hidden lg:table-cell">Mfg year</TableHead>
             <TableHead scope="col">Dealership</TableHead>
             <SortableHeader
               label="Price"
@@ -132,12 +133,25 @@ export function InventoryTable({ items, sortBy, sortOrder, onSortChange }: Props
                   <div className="text-muted-foreground">{item.registration}</div>
                 </TableCell>
                 <TableCell>
-                  <div className="font-medium">
-                    {item.make} {item.model}
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <span>
+                      {item.make} {item.model}
+                    </span>
+                    {item.olderModelStatus === "older_model" && (
+                      <Badge
+                        variant="outline"
+                        className="border-warning/40 bg-warning/10 text-warning-foreground"
+                      >
+                        Older Model
+                      </Badge>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {item.year} · {item.category}
+                    {item.manufacturingYear ?? "Year unavailable"} · {item.category}
                   </div>
+                </TableCell>
+                <TableCell className="hidden tabular-nums text-muted-foreground lg:table-cell">
+                  {item.manufacturingYear ?? "Unavailable"}
                 </TableCell>
                 <TableCell>{item.dealershipName}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">

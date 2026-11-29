@@ -69,8 +69,8 @@ export function VehicleOverviewCard({
           <div>
             <dt className="text-xs text-muted-foreground">Added / Details</dt>
             <dd className="text-sm text-muted-foreground tabular-nums">
-              {formatDate(vehicle.dateAdded)} · {vehicle.category} ·{" "}
-              {formatNumber(vehicle.mileageKm)} km
+              {formatDate(vehicle.dateAdded)} · Mfg {vehicle.manufacturingYear ?? "Unavailable"} ·{" "}
+              {vehicle.category} · {formatNumber(vehicle.mileageKm)} km
             </dd>
           </div>
         </dl>

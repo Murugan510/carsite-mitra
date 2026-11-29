@@ -13,6 +13,7 @@ export function DashboardSkeleton() {
         <Skeleton className="h-80 rounded-xl xl:col-span-3" />
       </div>
       <Skeleton className="h-56 rounded-xl" />
+      <Skeleton className="h-48 rounded-xl" />
     </div>
   );
 }

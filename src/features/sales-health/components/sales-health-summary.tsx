@@ -1,4 +1,4 @@
-import { AlertCircle, Clock, Flame, Info, ShieldCheck } from "lucide-react";
+import { AlertCircle, CalendarClock, Clock, Flame, Info, ShieldCheck } from "lucide-react";
 
 import { StatCard } from "@/components/shared/stat-card";
 import { formatNumber } from "@/lib/format";
@@ -31,12 +31,18 @@ export function SalesHealthSummarySection({ summary, role }: Props) {
         </div>
       </div>
 
-      <section aria-label="Sales health summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Sales health summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           label="Requiring attention"
           icon={AlertCircle}
           value={formatNumber(summary.requiringAttentionCount)}
           hint={`Of ${formatNumber(summary.scopedAtRiskCount)} in-stock vehicles aged 60+ days`}
+        />
+        <StatCard
+          label="Older Model (5+ yrs)"
+          icon={CalendarClock}
+          value={formatNumber(summary.olderModelCount)}
+          hint={`${formatNumber(summary.bothSignalsCount)} also flagged for 60+ day stock ageing`}
         />
         <StatCard
           label="60–89 days"
@@ -54,7 +60,7 @@ export function SalesHealthSummarySection({ summary, role }: Props) {
           label="120+ days"
           icon={Flame}
           value={formatNumber(summary.band120PlusCount)}
-          hint="Escalated intervention · Cost not specified"
+          hint="Priority Marketing Intervention · Cost to be determined"
         />
       </section>
     </div>

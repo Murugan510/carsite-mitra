@@ -21,7 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDailyCost, formatDate, formatDays, formatTime } from "@/lib/format";
+import { formatCampaignDuration, formatDailyCost, formatDate, formatEur, formatNumber, formatTime } from "@/lib/format";
 import type { CampaignHistoryRecord, CampaignStatus } from "@/types/domain";
 import type { CampaignPerformanceDetail, CampaignPerformanceItem } from "@/types/performance";
 
@@ -111,15 +111,57 @@ export function CampaignPerformanceList({
                   <div>
                     <dt className="text-muted-foreground">Days active</dt>
                     <dd className="font-medium text-foreground tabular-nums">
-                      {detail.item.daysActive === null ? "—" : formatDays(detail.item.daysActive)}
+                      {formatCampaignDuration(detail.item.daysActive)}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Outcome</dt>
                     <dd className="font-medium text-foreground">
                       {detail.item.soldAfterActivation
-                        ? `Sold (${detail.item.daysToSale ?? 0}d after activation)`
+                        ? `Sold (${detail.item.daysToSale === 0 ? "<1d" : `${detail.item.daysToSale ?? 0}d`} after activation)`
                         : STATUS_BADGE[detail.item.status].label}
+                    </dd>
+                  </div>
+                </dl>
+
+                <dl className="grid gap-3 rounded-lg border bg-background p-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <dt className="text-muted-foreground">Spend</dt>
+                    <dd className="font-medium text-foreground tabular-nums">
+                      {formatEur(detail.item.funnel.campaignSpendEur)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Impressions / Clicks</dt>
+                    <dd className="font-medium text-foreground tabular-nums">
+                      {formatNumber(detail.item.funnel.impressions)} /{" "}
+                      {formatNumber(detail.item.funnel.clicks)} (
+                      {detail.item.funnel.clickThroughRatePct === null
+                        ? "N/A"
+                        : `${detail.item.funnel.clickThroughRatePct.toFixed(1)}%`}
+                      )
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Enquiries (C / L / P)</dt>
+                    <dd className="font-medium text-foreground tabular-nums">
+                      {formatNumber(detail.item.funnel.enquiries)} (
+                      {formatNumber(detail.item.funnel.convertedEnquiries)} /{" "}
+                      {formatNumber(detail.item.funnel.lostEnquiries)} /{" "}
+                      {formatNumber(detail.item.funnel.pendingEnquiries)})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Attributed sales &amp; cost</dt>
+                    <dd className="font-medium text-foreground tabular-nums">
+                      {formatNumber(detail.item.funnel.attributedSales)} · CPE{" "}
+                      {detail.item.funnel.costPerEnquiryEur === null
+                        ? "N/A"
+                        : formatEur(detail.item.funnel.costPerEnquiryEur)}{" "}
+                      · CPS{" "}
+                      {detail.item.funnel.costPerAttributedSaleEur === null
+                        ? "N/A"
+                        : formatEur(detail.item.funnel.costPerAttributedSaleEur)}
                     </dd>
                   </div>
                 </dl>
@@ -197,11 +239,11 @@ export function CampaignPerformanceList({
                       {formatDailyCost(c.dailyCostEur)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {c.daysActive === null ? "—" : formatDays(c.daysActive)}
+                      {formatCampaignDuration(c.daysActive)}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {c.soldAfterActivation
-                        ? `Sold (${c.daysToSale ?? 0}d)`
+                        ? `Sold (${c.daysToSale === 0 ? "<1d" : `${c.daysToSale ?? 0}d`})`
                         : c.status === "active"
                           ? "In progress"
                           : "No sale recorded"}

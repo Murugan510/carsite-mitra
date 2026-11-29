@@ -1,5 +1,6 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { getAgeingRule, getDaysInStock, requiresAttention } from "@/lib/rules/ageing";
+import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
 import type { CampaignStatus, Vehicle } from "@/types/domain";
 import type {
@@ -90,6 +91,7 @@ export function queryVehiclesInDb(
     const daysInStock = getDaysInStock(v.dateAdded, now);
     const rule = getAgeingRule(daysInStock);
     const hasActiveCampaign = activeVehicleIds.has(v.id);
+    const olderModel = assessOlderModelRisk(v.manufacturingYear, now);
 
     return {
       id: v.id,
@@ -98,6 +100,9 @@ export function queryVehiclesInDb(
       make: v.make,
       model: v.model,
       year: v.year,
+      manufacturingYear: olderModel.manufacturingYear,
+      vehicleAgeYears: olderModel.vehicleAgeYears,
+      olderModelStatus: olderModel.status,
       category: v.category,
       mileageKm: v.mileageKm,
       priceEur: v.priceEur,
@@ -124,6 +129,7 @@ export function queryVehiclesInDb(
     if (params.dealershipId && item.dealershipId !== params.dealershipId) return false;
     if (params.status && item.status !== params.status) return false;
     if (params.ageingCategory && item.ageingCategory !== params.ageingCategory) return false;
+    if (params.olderModel && item.olderModelStatus !== params.olderModel) return false;
     if (params.make && item.make !== params.make) return false;
     if (search) {
       const haystack = `${item.stockReference} ${item.registration} ${item.make} ${item.model} ${item.dealershipName}`.toLowerCase();

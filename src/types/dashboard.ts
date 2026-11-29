@@ -17,6 +17,8 @@ export type DashboardOverview = {
     /** Sum of stated daily costs of active campaigns. */
     activeCampaignDailySpendEur: number;
     failedActivations: number;
+    olderModelCount: number;
+    reservedBlockedCount: number;
   };
   ageing: AgeingBucket[];
   dealerships: DealershipSummary[];

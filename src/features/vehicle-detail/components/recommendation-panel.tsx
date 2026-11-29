@@ -7,11 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDailyCost, formatDate } from "@/lib/format";
-import type { AgeingRule } from "@/lib/rules/ageing";
+import { getAgeingActionDescription, type AgeingRule } from "@/lib/rules/ageing";
 import { getRoleLabel } from "@/lib/rules/permissions";
 import { evaluateRecommendationDecision } from "@/lib/rules/recommendation";
 import { cn } from "@/lib/utils";
 import type {
+  Campaign,
+  CampaignHistoryRecord,
   Recommendation,
   RecommendationDecision,
   RecommendationStatus,
@@ -25,6 +27,8 @@ type Props = {
   vehicleStatus: VehicleStatus;
   daysInStock: number;
   hasActiveCampaign: boolean;
+  campaigns?: Campaign[];
+  campaignHistory?: CampaignHistoryRecord[];
   role: UserRole;
   isMutating: boolean;
   mutationError: Error | null;
@@ -51,6 +55,8 @@ export function RecommendationPanel({
   vehicleStatus,
   daysInStock,
   hasActiveCampaign,
+  campaigns = [],
+  campaignHistory = [],
   role,
   isMutating,
   mutationError,
@@ -107,6 +113,9 @@ export function RecommendationPanel({
   });
 
   const statusMeta = REC_STATUS_BADGE[recommendation.status];
+  const isFirstTimeOverdue =
+    rule.category === "120+" && campaigns.length === 0 && !hasActiveCampaign && vehicleStatus !== "sold";
+  const activationAttempts = campaignHistory.filter((h) => h.type === "activation_requested").length;
   const permissionBlocker =
     (!activateCheck.allowed && activateCheck.errorStatus === 403 && activateCheck.reason) ||
     (!rejectCheck.allowed && rejectCheck.errorStatus === 403 && rejectCheck.reason) ||
@@ -120,13 +129,20 @@ export function RecommendationPanel({
             <CardTitle>Recommended intervention</CardTitle>
             <CardDescription>120-Day Vehicle Sales Accelerator</CardDescription>
           </div>
-          <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isFirstTimeOverdue && (
+              <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning-foreground">
+                First-time intervention overdue
+              </Badge>
+            )}
+            <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <dl className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-muted-foreground">Suggested action</dt>
+            <dt className="text-xs text-muted-foreground">Current recommendation</dt>
             <dd className="text-sm font-medium">{rule.actionLabel}</dd>
           </div>
           <div>
@@ -146,10 +162,32 @@ export function RecommendationPanel({
           </div>
         </dl>
 
+        <dl className="grid gap-2 rounded-lg border border-border/70 bg-background px-3 py-2 text-xs sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-2 sm:justify-start">
+            <dt className="text-muted-foreground">Previous campaigns:</dt>
+            <dd className="font-medium text-foreground">
+              {campaigns.length === 0 ? "None" : campaigns.length}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 sm:justify-start">
+            <dt className="text-muted-foreground">Previous activation attempts:</dt>
+            <dd className="font-medium text-foreground">
+              {activationAttempts === 0 ? "None" : activationAttempts}
+            </dd>
+          </div>
+        </dl>
+
+        {isFirstTimeOverdue && (
+          <p className="text-xs font-medium text-foreground">
+            This vehicle has exceeded the 120-day ageing threshold and has no previous promotional campaign.
+          </p>
+        )}
+
         {recommendation.dailyCostEur === null && (
           <p className="text-xs text-muted-foreground">
-            The case-study brief does not specify a daily cost for 120+ day escalated interventions;
-            cost must be confirmed with the dealer before external spend.
+            {getAgeingActionDescription(rule.category) ??
+              "Requires management review and a tailored promotional strategy."}{" "}
+            Cost must be confirmed with the dealer before external spend.
           </p>
         )}
 

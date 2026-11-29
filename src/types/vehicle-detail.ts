@@ -1,4 +1,5 @@
 import type { AgeingRule } from "@/lib/rules/ageing";
+import type { OlderModelAssessment } from "@/lib/rules/older-model";
 import type { VehicleFlagExplanation } from "@/lib/rules/recommendation";
 import type {
   Campaign,
@@ -16,6 +17,7 @@ export type VehicleDetail = {
   dealership: Dealership;
   daysInStock: number;
   rule: AgeingRule;
+  olderModel: OlderModelAssessment;
   flagExplanation: VehicleFlagExplanation;
   recommendation: Recommendation | null;
   campaigns: Campaign[];

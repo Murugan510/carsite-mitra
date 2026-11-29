@@ -27,6 +27,7 @@ export type Vehicle = {
   make: string;
   model: string;
   year: number;
+  manufacturingYear?: number | null;
   category: VehicleCategory;
   mileageKm: number;
   priceEur: number;
@@ -34,6 +35,8 @@ export type Vehicle = {
   status: VehicleStatus;
   dateAdded: IsoDate;
 };
+
+export type OlderModelRiskStatus = "older_model" | "not_older" | "unknown";
 
 /** Keys of the illustrative ageing bands from the brief. */
 export type AgeingCategory = "0-59" | "60-89" | "90-119" | "120+";
@@ -100,4 +103,24 @@ export type CampaignHistoryRecord = {
   occurredAt: IsoDateTime;
   type: "activation_requested" | "activated" | "activation_failed" | "cancelled" | "stopped";
   note?: string;
+};
+
+export type EnquiryStatus = "pending" | "converted" | "lost";
+
+export type CampaignEnquiry = {
+  id: string;
+  campaignId: string;
+  vehicleId: string;
+  dealershipId: string;
+  createdAt: IsoDateTime;
+  status: EnquiryStatus;
+  /** Set only when `status === "converted"` and linked to a valid sold vehicle. */
+  attributedVehicleId?: string;
+};
+
+export type CampaignFunnelRecord = {
+  campaignId: string;
+  impressions: number;
+  clicks: number;
+  reportingPeriod: string;
 };

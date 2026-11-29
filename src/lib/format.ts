@@ -13,9 +13,9 @@ export function formatEur(value: number): string {
   return eur.format(value);
 }
 
-/** Daily cost for display. `null` means the brief doesn't specify one. */
+/** Daily cost for display. `null` means cost is not yet determined. */
 export function formatDailyCost(value: number | null): string {
-  return value === null ? "Not specified" : `${eur.format(value)}/day`;
+  return value === null ? "Cost to be determined" : `${eur.format(value)}/day`;
 }
 
 export function formatNumber(value: number): string {
@@ -32,4 +32,10 @@ export function formatTime(value: string | Date): string {
 
 export function formatDays(value: number): string {
   return `${formatNumber(value)} ${value === 1 ? "day" : "days"}`;
+}
+
+export function formatCampaignDuration(days: number | null): string {
+  if (days === null) return "N/A";
+  if (days === 0) return "Less than 1 day";
+  return formatDays(days);
 }

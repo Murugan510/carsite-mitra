@@ -1,4 +1,10 @@
-import type { AgeingCategory, RecommendationStatus, UserRole, VehicleStatus } from "@/types/domain";
+import type {
+  AgeingCategory,
+  OlderModelRiskStatus,
+  RecommendationStatus,
+  UserRole,
+  VehicleStatus,
+} from "@/types/domain";
 import type { SalesHealthPageSize, SalesHealthQueryParams } from "@/types/sales-health";
 
 export const SALES_HEALTH_PAGE_SIZES: readonly SalesHealthPageSize[] = [10, 20, 50];
@@ -7,6 +13,7 @@ export const DEFAULT_SALES_HEALTH_CRITERIA: Omit<SalesHealthQueryParams, "role">
   search: "",
   dealershipId: undefined,
   ageingCategory: undefined,
+  olderModel: undefined,
   status: undefined,
   recommendationStatus: undefined,
   page: 1,
@@ -14,6 +21,7 @@ export const DEFAULT_SALES_HEALTH_CRITERIA: Omit<SalesHealthQueryParams, "role">
 };
 
 const VALID_AGEING: readonly AgeingCategory[] = ["60-89", "90-119", "120+"];
+const VALID_OLDER_MODEL: readonly OlderModelRiskStatus[] = ["older_model", "not_older", "unknown"];
 const VALID_STATUSES: readonly Exclude<VehicleStatus, "sold">[] = ["available", "reserved"];
 const VALID_REC_STATUSES: readonly RecommendationStatus[] = [
   "pending",
@@ -35,6 +43,9 @@ export function parseSalesHealthSearchParams(
 
   const rawAgeing = searchParams.get("ageingCategory");
   const ageingCategory = isOneOf(rawAgeing, VALID_AGEING) ? rawAgeing : undefined;
+
+  const rawOlderModel = searchParams.get("olderModel");
+  const olderModel = isOneOf(rawOlderModel, VALID_OLDER_MODEL) ? rawOlderModel : undefined;
 
   const rawStatus = searchParams.get("status");
   const status = isOneOf(rawStatus, VALID_STATUSES) ? rawStatus : undefined;
@@ -58,6 +69,7 @@ export function parseSalesHealthSearchParams(
     search,
     dealershipId,
     ageingCategory,
+    olderModel,
     status,
     recommendationStatus,
     page,
@@ -72,6 +84,7 @@ export function buildSalesHealthSearchParams(
   if (params.search.trim()) next.set("search", params.search.trim());
   if (params.dealershipId) next.set("dealershipId", params.dealershipId);
   if (params.ageingCategory) next.set("ageingCategory", params.ageingCategory);
+  if (params.olderModel) next.set("olderModel", params.olderModel);
   if (params.status) next.set("status", params.status);
   if (params.recommendationStatus) next.set("recommendationStatus", params.recommendationStatus);
   if (params.page !== DEFAULT_SALES_HEALTH_CRITERIA.page) {
@@ -88,6 +101,7 @@ export function hasActiveSalesHealthFilters(params: SalesHealthQueryParams): boo
     params.search ||
       params.dealershipId ||
       params.ageingCategory ||
+      params.olderModel ||
       params.status ||
       params.recommendationStatus,
   );

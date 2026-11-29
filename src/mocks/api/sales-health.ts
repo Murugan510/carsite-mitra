@@ -7,6 +7,7 @@ import {
   requiresAttention,
 } from "@/lib/rules/ageing";
 import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
+import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import { explainVehicleFlag } from "@/lib/rules/recommendation";
 import type {
   SalesHealthItem,
@@ -42,10 +43,14 @@ export function querySalesHealthInDb(
   const activeVehicleIds = new Set(
     db.campaigns.filter((c) => c.status === "active").map((c) => c.vehicleId),
   );
+  const previousCampaignVehicleIds = new Set(db.campaigns.map((c) => c.vehicleId));
   const recByVehicle = new Map(db.recommendations.map((r) => [r.vehicleId, r]));
 
-  const scopedAtRisk: SalesHealthItem[] = db.vehicles
-    .filter((v) => isInStock(v.status) && isDealershipInScope(params.role, v.dealershipId))
+  const scopedInStock = db.vehicles.filter(
+    (v) => isInStock(v.status) && isDealershipInScope(params.role, v.dealershipId),
+  );
+
+  const scopedAtRisk: SalesHealthItem[] = scopedInStock
     .map((v) => {
       const daysInStock = getDaysInStock(v.dateAdded, now);
       if (daysInStock < PROMOTION_THRESHOLD_DAYS) return null;
@@ -53,6 +58,7 @@ export function querySalesHealthInDb(
       const rule = getAgeingRule(daysInStock);
       const hasActiveCampaign = activeVehicleIds.has(v.id);
       const rec = recByVehicle.get(v.id) ?? null;
+      const olderModel = assessOlderModelRisk(v.manufacturingYear, now);
 
       return {
         vehicleId: v.id,
@@ -61,6 +67,10 @@ export function querySalesHealthInDb(
         make: v.make,
         model: v.model,
         year: v.year,
+        manufacturingYear: olderModel.manufacturingYear,
+        vehicleAgeYears: olderModel.vehicleAgeYears,
+        olderModelStatus: olderModel.status,
+        olderModelExplanation: olderModel.explanation,
         priceEur: v.priceEur,
         dealershipId: v.dealershipId,
         dealershipName: dealershipName.get(v.dealershipId) ?? v.dealershipId,
@@ -77,6 +87,7 @@ export function querySalesHealthInDb(
           status: v.status,
           hasActiveCampaign,
           recommendationStatus: rec?.status ?? null,
+          hasPreviousCampaigns: previousCampaignVehicleIds.has(v.id),
         }),
         recommendedAction: rule.action,
         recommendedActionLabel: rule.actionLabel,
@@ -94,6 +105,10 @@ export function querySalesHealthInDb(
     band60to89Count: scopedAtRisk.filter((i) => i.ageingCategory === "60-89").length,
     band90to119Count: scopedAtRisk.filter((i) => i.ageingCategory === "90-119").length,
     band120PlusCount: scopedAtRisk.filter((i) => i.ageingCategory === "120+").length,
+    olderModelCount: scopedInStock.filter(
+      (v) => assessOlderModelRisk(v.manufacturingYear, now).isOlderModel,
+    ).length,
+    bothSignalsCount: scopedAtRisk.filter((i) => i.olderModelStatus === "older_model").length,
     assignedDealershipNames: allowedIds ? scopedDealerships.map((d) => d.name) : null,
   };
 
@@ -101,6 +116,7 @@ export function querySalesHealthInDb(
   const filtered = scopedAtRisk.filter((item) => {
     if (params.dealershipId && item.dealershipId !== params.dealershipId) return false;
     if (params.ageingCategory && item.ageingCategory !== params.ageingCategory) return false;
+    if (params.olderModel && item.olderModelStatus !== params.olderModel) return false;
     if (params.status && item.status !== params.status) return false;
     if (params.recommendationStatus && item.recommendationStatus !== params.recommendationStatus) {
       return false;

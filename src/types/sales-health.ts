@@ -2,6 +2,7 @@ import type { VehicleFlagExplanation } from "@/lib/rules/recommendation";
 import type {
   AgeingCategory,
   Dealership,
+  OlderModelRiskStatus,
   RecommendationStatus,
   RecommendedAction,
   UserRole,
@@ -16,6 +17,7 @@ export type SalesHealthQueryParams = {
   search: string;
   dealershipId?: string;
   ageingCategory?: AgeingCategory;
+  olderModel?: OlderModelRiskStatus;
   status?: Exclude<VehicleStatus, "sold">;
   recommendationStatus?: RecommendationStatus;
   page: number;
@@ -29,6 +31,10 @@ export type SalesHealthItem = {
   make: string;
   model: string;
   year: number;
+  manufacturingYear: number | null;
+  vehicleAgeYears: number | null;
+  olderModelStatus: OlderModelRiskStatus;
+  olderModelExplanation: string;
   priceEur: number;
   dealershipId: string;
   dealershipName: string;
@@ -50,6 +56,8 @@ export type SalesHealthSummary = {
   band60to89Count: number;
   band90to119Count: number;
   band120PlusCount: number;
+  olderModelCount: number;
+  bothSignalsCount: number;
   assignedDealershipNames: string[] | null;
 };
 

@@ -82,7 +82,7 @@ export function SalesHealthPage() {
     patch: Partial<
       Pick<
         SalesHealthQueryParams,
-        "dealershipId" | "ageingCategory" | "status" | "recommendationStatus"
+        "dealershipId" | "ageingCategory" | "olderModel" | "status" | "recommendationStatus"
       >
     >,
   ) => {

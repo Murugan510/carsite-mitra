@@ -3,25 +3,58 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useDemoRole } from "@/lib/demo-role";
 import { cn } from "@/lib/utils";
 
-import { NAV_ITEMS } from "./nav-items";
+import { getVisibleNavItems } from "./nav-items";
 
 type Props = {
-  orientation: "vertical" | "horizontal";
+  orientation: "vertical" | "horizontal" | "bottom";
 };
 
 export function NavLinks({ orientation }: Props) {
   const pathname = usePathname();
+  const { role } = useDemoRole();
+  const items = getVisibleNavItems(role, orientation === "bottom" ? "bottom" : "sidebar");
+
+  if (orientation === "bottom") {
+    return (
+      <ul className="grid grid-flow-col auto-cols-fr">
+        {items.map(({ href, label, shortLabel, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <li key={href} className="min-w-0">
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                  active
+                    ? "font-semibold text-primary"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon
+                  className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}
+                  aria-hidden
+                />
+                <span className="max-w-full truncate">{shortLabel ?? label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
 
   return (
     <ul
       className={cn(
         "flex gap-1",
-        orientation === "vertical" ? "flex-col" : "flex-row overflow-x-auto",
+        orientation === "vertical" ? "flex-col" : "flex-row overflow-x-auto pb-0.5",
       )}
     >
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      {items.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <li key={href} className="shrink-0">
@@ -29,13 +62,17 @@ export function NavLinks({ orientation }: Props) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                orientation === "horizontal" && "min-h-9 py-1.5",
                 active
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+                  ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground ring-1 ring-primary/15"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
               )}
             >
-              <Icon className="size-4" aria-hidden />
+              <Icon
+                className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}
+                aria-hidden
+              />
               {label}
             </Link>
           </li>

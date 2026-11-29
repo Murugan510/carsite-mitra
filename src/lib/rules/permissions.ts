@@ -92,3 +92,28 @@ export function isDealershipInScope(role: UserRole, dealershipId: string): boole
   const allowed = getAllowedDealershipIds(role);
   return allowed === null || allowed.includes(dealershipId);
 }
+
+/**
+ * Single source of truth for route-level access derived from `ROLE_PERMISSIONS`.
+ * Direct URL navigation and role switching both enforce this guard.
+ */
+export function canAccessRoute(role: UserRole, pathname: string): boolean {
+  const perms = ROLE_PERMISSIONS[role];
+  if (
+    pathname === "/campaigns" ||
+    pathname.startsWith("/campaigns/") ||
+    pathname === "/promote" ||
+    pathname.startsWith("/promote/") ||
+    pathname === "/campaign-opportunities" ||
+    pathname.startsWith("/campaign-opportunities/")
+  ) {
+    return perms.activateCampaign || perms.retryOrCancelCampaign;
+  }
+  if (pathname === "/sales-health" || pathname.startsWith("/sales-health/")) {
+    return perms.rejectOrDeferRecommendation;
+  }
+  if (pathname === "/inventory") {
+    return perms.manageDemoVehicleStatus || perms.rejectOrDeferRecommendation;
+  }
+  return true;
+}

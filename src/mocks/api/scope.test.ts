@@ -4,6 +4,8 @@ import { DEFAULT_CAMPAIGN_PARAMS } from "@/features/campaigns/utils/search-param
 import { DEFAULT_INVENTORY_PARAMS } from "@/features/inventory/utils/search-params";
 import { DEFAULT_SALES_HEALTH_CRITERIA } from "@/features/sales-health/utils/search-params";
 import { MockApiError } from "@/lib/mock-api";
+import { vehicleDetailKeys } from "@/lib/query-keys";
+import { canAccessRoute } from "@/lib/rules/permissions";
 
 import { createSeed } from "../seed/create-seed";
 import { getCampaignDetailInDb, queryCampaignsInDb } from "./campaigns";
@@ -36,7 +38,7 @@ describe("cross-module dealership scope", () => {
       { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", limit: 50 },
       now,
     );
-    expect(inventory.total).toBe(58);
+    expect(inventory.total).toBe(59);
     expect(inventory.facets.dealerships.map((d) => d.id)).toEqual(["hsr"]);
     expect(inventory.items.every((v) => v.dealershipId === "hsr")).toBe(true);
 
@@ -211,5 +213,42 @@ describe("cross-module dealership scope", () => {
         now,
       ),
     ).toThrow(/permission/i);
+  });
+
+  it("blocks Sales Manager from Whitefield vehicle veh-071, isolates query keys, and restores access for Dealer Admin", () => {
+    const db = createSeed(now);
+
+    // 1–2. Dealer Admin accesses Whitefield vehicle veh-071.
+    const adminDetail = getVehicleDetailInDb(db, "veh-071", now, "dealer_admin");
+    expect(adminDetail.vehicle.id).toBe("veh-071");
+    expect(adminDetail.dealership.id).toBe("wfd");
+
+    // 3–6. Sales Manager cannot access veh-071 and query keys are role-isolated.
+    expect(canAccessRoute("sales_manager", "/inventory/veh-071")).toBe(true);
+    expect(vehicleDetailKeys.detail("veh-071", "dealer_admin")).not.toEqual(
+      vehicleDetailKeys.detail("veh-071", "sales_manager"),
+    );
+
+    let caught: unknown;
+    try {
+      getVehicleDetailInDb(db, "veh-071", now, "sales_manager");
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(MockApiError);
+    expect((caught as MockApiError).status).toBe(403);
+    expect((caught as MockApiError).message).toMatch(/Whitefield/);
+
+    // 7. Return to inventory as Sales Manager shows only HSR vehicles.
+    const salesInventory = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", limit: 50 },
+      now,
+    );
+    expect(salesInventory.items.every((v) => v.dealershipId === "hsr")).toBe(true);
+
+    // 8. Switching back to Dealer Admin restores access to veh-071.
+    const restored = getVehicleDetailInDb(db, "veh-071", now, "dealer_admin");
+    expect(restored.vehicle.id).toBe("veh-071");
   });
 });

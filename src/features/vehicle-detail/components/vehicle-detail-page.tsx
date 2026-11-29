@@ -101,14 +101,17 @@ export function VehicleDetailPage({ vehicleId }: Props) {
 
   const isNotFound = error instanceof MockApiError && error.status === 404;
   const isForbidden = error instanceof MockApiError && error.status === 403;
+  const fallbackHref = role === "marketing_manager" ? "/promote" : "/inventory";
+  const fallbackLabel =
+    role === "marketing_manager" ? "Back to Promote" : "Back to inventory";
 
   const backLink = (
     <Link
-      href="/inventory"
+      href={fallbackHref}
       className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <ArrowLeft className="size-4" aria-hidden />
-      Back to inventory
+      {fallbackLabel}
     </Link>
   );
 
@@ -139,10 +142,10 @@ export function VehicleDetailPage({ vehicleId }: Props) {
           description={error.message}
           action={
             <Link
-              href="/inventory"
+              href={fallbackHref}
               className="inline-flex h-8 items-center rounded-lg border border-input bg-background px-3 text-xs font-medium hover:bg-muted"
             >
-              Return to inventory
+              {role === "marketing_manager" ? "Return to Promote" : "Return to inventory"}
             </Link>
           }
         />
@@ -163,13 +166,15 @@ export function VehicleDetailPage({ vehicleId }: Props) {
           />
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <SalesHealthCard explanation={data.flagExplanation} />
+            <SalesHealthCard explanation={data.flagExplanation} olderModel={data.olderModel} />
             <RecommendationPanel
               rule={data.rule}
               recommendation={data.recommendation}
               vehicleStatus={data.vehicle.status}
               daysInStock={data.daysInStock}
               hasActiveCampaign={data.campaigns.some((c) => c.status === "active")}
+              campaigns={data.campaigns}
+              campaignHistory={data.campaignHistory}
               role={role}
               isMutating={isMutating}
               mutationError={activeError}
@@ -181,6 +186,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
             <CampaignStatusCard
               campaigns={data.campaigns}
               history={data.campaignHistory}
+              vehicleStatus={data.vehicle.status}
               role={role}
               isMutating={isMutating}
               onRetry={(campaignId) => {

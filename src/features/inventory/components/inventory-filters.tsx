@@ -2,7 +2,7 @@ import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AGEING_RULES, getAgeingCategoryLabel } from "@/lib/rules/ageing";
-import type { AgeingCategory, VehicleStatus } from "@/types/domain";
+import type { AgeingCategory, OlderModelRiskStatus, VehicleStatus } from "@/types/domain";
 import type { InventoryFacets, InventoryQueryParams } from "@/types/inventory";
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
   hasActiveFilters: boolean;
   onFilterChange: (
     patch: Partial<
-      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "make">
+      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "olderModel" | "make">
     >,
   ) => void;
   onClearFilters: () => void;
@@ -36,7 +36,7 @@ export function InventoryFilters({
       aria-label="Filter inventory"
       className="rounded-xl border bg-card p-4"
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
         <div className="sm:col-span-2">
           <label htmlFor="inventory-search" className="mb-1 block text-xs font-medium text-muted-foreground">
             Search
@@ -140,6 +140,27 @@ export function InventoryFilters({
                 {make}
               </option>
             ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="filter-older-model" className="mb-1 block text-xs font-medium text-muted-foreground">
+            Older model
+          </label>
+          <select
+            id="filter-older-model"
+            value={params.olderModel ?? ""}
+            onChange={(e) =>
+              onFilterChange({
+                olderModel: (e.target.value || undefined) as OlderModelRiskStatus | undefined,
+              })
+            }
+            className={selectClassName}
+          >
+            <option value="">All</option>
+            <option value="older_model">Older Model</option>
+            <option value="not_older">Not Older Model</option>
+            <option value="unknown">Unknown</option>
           </select>
         </div>
       </div>

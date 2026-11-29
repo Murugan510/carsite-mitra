@@ -15,6 +15,7 @@ import {
   useCampaignPerformanceDetailQuery,
   usePerformanceOverviewQuery,
 } from "../hooks/use-performance";
+import { CampaignFunnelSection } from "./campaign-funnel-section";
 import { CampaignPerformanceList } from "./campaign-performance-list";
 import { ChannelPerformanceTable } from "./channel-performance-table";
 import { DealershipPerformanceTable } from "./dealership-performance-table";
@@ -71,6 +72,8 @@ export function PerformancePage() {
       ) : (
         <div className="space-y-6">
           <PerformanceSummarySection summary={data.summary} />
+
+          <CampaignFunnelSection overview={data} />
 
           <div className="grid gap-6 xl:grid-cols-2">
             <div className="min-w-0">

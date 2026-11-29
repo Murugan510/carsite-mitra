@@ -82,5 +82,19 @@ describe("sales-health mock API", () => {
       now,
     );
     expect(pendingOnly.items.every((i) => i.recommendationStatus === "pending")).toBe(true);
+
+    const olderOnly = querySalesHealthInDb(
+      db,
+      {
+        role: "dealer_admin",
+        ...DEFAULT_SALES_HEALTH_CRITERIA,
+        olderModel: "older_model",
+        limit: 50,
+      },
+      now,
+    );
+    expect(olderOnly.total).toBe(olderOnly.summary.bothSignalsCount);
+    expect(olderOnly.items.every((i) => i.olderModelStatus === "older_model")).toBe(true);
+    expect(olderOnly.summary.olderModelCount).toBeGreaterThanOrEqual(olderOnly.summary.bothSignalsCount);
   });
 });

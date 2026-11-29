@@ -1,6 +1,7 @@
 import type { CampaignQueryParams } from "@/types/campaigns";
 import type { UserRole } from "@/types/domain";
 import type { InventoryQueryParams } from "@/types/inventory";
+import type { PromoteQueryParams } from "@/types/promote";
 import type { SalesHealthQueryParams } from "@/types/sales-health";
 
 /**
@@ -40,4 +41,9 @@ export const performanceKeys = {
 export const salesHealthKeys = {
   all: ["sales-health"] as const,
   list: (params: SalesHealthQueryParams) => [...salesHealthKeys.all, "list", params] as const,
+};
+
+export const promoteKeys = {
+  all: ["promote"] as const,
+  list: (params: PromoteQueryParams) => [...promoteKeys.all, "list", params] as const,
 };

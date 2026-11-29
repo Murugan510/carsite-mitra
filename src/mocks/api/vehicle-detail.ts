@@ -1,5 +1,6 @@
 import { delay, MockApiError, mockResponse } from "@/lib/mock-api";
 import { getAgeingRule, getDaysInStock } from "@/lib/rules/ageing";
+import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import {
   canRetryOrCancelCampaign,
   getRoleLabel,
@@ -65,11 +66,13 @@ export function getVehicleDetailInDb(
     dealership,
     daysInStock,
     rule,
+    olderModel: assessOlderModelRisk(vehicle.manufacturingYear, now),
     flagExplanation: explainVehicleFlag({
       daysInStock,
       status: vehicle.status,
       hasActiveCampaign,
       recommendationStatus: recommendation?.status ?? null,
+      hasPreviousCampaigns: campaigns.length > 0,
     }),
     recommendation,
     campaigns,

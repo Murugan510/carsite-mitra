@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { evaluateRecommendationDecision, explainVehicleFlag } from "./recommendation";
+import {
+  describeCampaignLifecycle,
+  evaluateRecommendationDecision,
+  explainVehicleFlag,
+} from "./recommendation";
 
 describe("explainVehicleFlag", () => {
   it("respects the 59/60, 89/90, and 119/120 threshold boundaries", () => {
@@ -75,6 +79,58 @@ describe("explainVehicleFlag", () => {
       }).flagged,
     ).toBe(false);
   });
+
+  it("highlights first-time intervention overdue for 120+ day vehicles with no previous campaigns", () => {
+    const available = explainVehicleFlag({
+      daysInStock: 195,
+      status: "available",
+      hasActiveCampaign: false,
+      recommendationStatus: "pending",
+      hasPreviousCampaigns: false,
+    });
+    expect(available.flagged).toBe(true);
+    expect(available.headline).toBe("First-time intervention overdue");
+    expect(available.detail).toContain(
+      "This vehicle has exceeded the 120-day ageing threshold and has no previous promotional campaign.",
+    );
+
+    const reserved = explainVehicleFlag({
+      daysInStock: 195,
+      status: "reserved",
+      hasActiveCampaign: false,
+      recommendationStatus: "pending",
+      hasPreviousCampaigns: false,
+    });
+    expect(reserved.flagged).toBe(true);
+    expect(reserved.headline).toBe("First-time intervention overdue · Reserved");
+    expect(reserved.detail).toContain("no previous promotional campaign");
+    expect(reserved.detail).toContain("blocked while reserved");
+  });
+});
+
+describe("describeCampaignLifecycle", () => {
+  it("distinguishes all five campaign lifecycle scenarios", () => {
+    expect(describeCampaignLifecycle([], "available")).toEqual({
+      kind: "never_promoted",
+      label: "Never promoted",
+    });
+    expect(describeCampaignLifecycle([{ status: "active" }], "available")).toEqual({
+      kind: "active",
+      label: "Previously promoted, currently active",
+    });
+    expect(describeCampaignLifecycle([{ status: "cancelled" }], "available")).toEqual({
+      kind: "cancelled",
+      label: "Previously promoted, cancelled",
+    });
+    expect(describeCampaignLifecycle([{ status: "stopped" }], "sold")).toEqual({
+      kind: "stopped_sold",
+      label: "Campaign stopped because vehicle was sold",
+    });
+    expect(describeCampaignLifecycle([{ status: "activation_failed" }], "available")).toEqual({
+      kind: "activation_failed",
+      label: "Previous activation failed",
+    });
+  });
 });
 
 describe("evaluateRecommendationDecision", () => {
@@ -135,5 +191,18 @@ describe("evaluateRecommendationDecision", () => {
     });
     expect(duplicate.allowed).toBe(false);
     expect(duplicate.errorStatus).toBe(409);
+
+    for (const status of ["rejected", "deferred"] as const) {
+      const blocked = evaluateRecommendationDecision({
+        vehicleStatus: "available",
+        daysInStock: 75,
+        hasActiveCampaign: false,
+        recommendationStatus: status,
+        decision: "activate",
+        role: "marketing_manager",
+      });
+      expect(blocked.allowed).toBe(false);
+      expect(blocked.errorStatus).toBe(409);
+    }
   });
 });

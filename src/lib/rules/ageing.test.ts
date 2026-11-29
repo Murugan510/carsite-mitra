@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { formatCampaignDuration } from "@/lib/format";
+
 import {
   AGEING_RULES,
   getAgeingRule,
+  getCalendarDaysBetween,
+  getCampaignDaysActive,
   getDaysInStock,
   requiresAttention,
 } from "./ageing";
@@ -54,10 +58,100 @@ describe("requiresAttention", () => {
   it.each([
     ["available", 59, false, false],
     ["available", 60, false, true],
-    ["reserved", 120, false, true],
+    ["reserved", 120, false, false],
     ["available", 90, true, false],
     ["sold", 150, false, false],
   ] as const)("%s, %i days, active campaign %s → %s", (status, daysInStock, hasActiveCampaign, expected) => {
     expect(requiresAttention({ status, daysInStock, hasActiveCampaign })).toBe(expected);
+  });
+});
+
+describe("campaign duration and calendar-day calculations", () => {
+  const now = new Date(2026, 10, 29, 12, 0, 0);
+
+  it("computes active, cancelled, and stopped campaign durations and returns null for failed/invalid", () => {
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "active",
+          activatedAt: new Date(2026, 10, 20, 11, 0, 0).toISOString(),
+          endedAt: null,
+        },
+        now,
+      ),
+    ).toBe(9);
+
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "cancelled",
+          activatedAt: new Date(2026, 10, 20, 11, 0, 0).toISOString(),
+          endedAt: new Date(2026, 10, 22, 15, 0, 0).toISOString(),
+        },
+        now,
+      ),
+    ).toBe(2);
+
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "stopped",
+          activatedAt: new Date(2026, 10, 15, 11, 0, 0).toISOString(),
+          endedAt: new Date(2026, 10, 24, 16, 0, 0).toISOString(),
+        },
+        now,
+      ),
+    ).toBe(9);
+
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "activation_failed",
+          activatedAt: null,
+          endedAt: null,
+        },
+        now,
+      ),
+    ).toBeNull();
+
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "cancelled",
+          activatedAt: new Date(2026, 10, 20, 11, 0, 0).toISOString(),
+          endedAt: null,
+        },
+        now,
+      ),
+    ).toBeNull();
+
+    expect(
+      getCampaignDaysActive(
+        {
+          status: "active",
+          activatedAt: "not-a-valid-date",
+          endedAt: null,
+        },
+        now,
+      ),
+    ).toBeNull();
+  });
+
+  it("handles same-day activation/completion and clamps negative durations to 0", () => {
+    const morning = new Date(2026, 10, 29, 9, 0, 0).toISOString();
+    const evening = new Date(2026, 10, 29, 18, 0, 0).toISOString();
+    expect(getCalendarDaysBetween(morning, evening)).toBe(0);
+    expect(getCalendarDaysBetween(evening, new Date(2026, 10, 28, 9, 0, 0))).toBe(0);
+
+    expect(formatCampaignDuration(0)).toBe("Less than 1 day");
+    expect(formatCampaignDuration(1)).toBe("1 day");
+    expect(formatCampaignDuration(9)).toBe("9 days");
+    expect(formatCampaignDuration(null)).toBe("N/A");
+  });
+
+  it("respects local calendar-day boundaries across midnight", () => {
+    const lateNight = new Date(2026, 10, 28, 23, 55, 0).toISOString();
+    const earlyNextMorning = new Date(2026, 10, 29, 0, 5, 0).toISOString();
+    expect(getCalendarDaysBetween(lateNight, earlyNextMorning)).toBe(1);
   });
 });

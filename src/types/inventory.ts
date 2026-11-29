@@ -3,6 +3,7 @@ import type {
   CampaignStatus,
   Dealership,
   IsoDate,
+  OlderModelRiskStatus,
   RecommendedAction,
   UserRole,
   VehicleCategory,
@@ -33,6 +34,7 @@ export type InventoryQueryParams = {
   dealershipId?: string;
   status?: VehicleStatus;
   ageingCategory?: AgeingCategory;
+  olderModel?: OlderModelRiskStatus;
   make?: string;
   sortBy: InventorySortField;
   sortOrder: SortOrder;
@@ -47,6 +49,9 @@ export type VehicleListItem = {
   make: string;
   model: string;
   year: number;
+  manufacturingYear: number | null;
+  vehicleAgeYears: number | null;
+  olderModelStatus: OlderModelRiskStatus;
   category: VehicleCategory;
   mileageKm: number;
   priceEur: number;

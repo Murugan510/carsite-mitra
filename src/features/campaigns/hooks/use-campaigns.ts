@@ -6,6 +6,7 @@ import {
   dashboardKeys,
   inventoryKeys,
   performanceKeys,
+  promoteKeys,
   salesHealthKeys,
   vehicleDetailKeys,
 } from "@/lib/query-keys";
@@ -50,6 +51,7 @@ function useInvalidateCampaignRelated() {
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
     void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
+    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
   };
 
   return { onSuccess: invalidateAll, onError: invalidateAll };

@@ -1,5 +1,6 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
-import { AGEING_RULES, getDaysInStock, toIsoDate } from "@/lib/rules/ageing";
+import { AGEING_RULES, getCalendarDaysBetween, getCampaignDaysActive } from "@/lib/rules/ageing";
+import { aggregateFunnels, computeCampaignFunnel } from "@/lib/rules/funnel";
 import { getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
 import type { Campaign, CampaignType, UserRole } from "@/types/domain";
 import type {
@@ -30,31 +31,30 @@ function buildCampaignItem(
   campaign: Campaign,
   db: MockDb,
   now: Date,
+  attributedVehicleIds: Set<string>,
 ): CampaignPerformanceItem | null {
   const vehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
   if (!vehicle) return null;
   const dealership = db.dealerships.find((d) => d.id === vehicle.dealershipId);
   const rule = getRuleMeta(campaign.type);
 
-  const daysActive = campaign.activatedAt
-    ? getDaysInStock(
-        toIsoDate(new Date(campaign.activatedAt)),
-        campaign.endedAt ? new Date(campaign.endedAt) : now,
-      )
-    : null;
-
-  const soldAfterActivation =
-    campaign.status === "stopped" &&
-    vehicle.status === "sold" &&
-    campaign.activatedAt !== null;
+  const daysActive = getCampaignDaysActive(campaign, now);
 
   const daysToSale =
-    soldAfterActivation && campaign.activatedAt && campaign.endedAt
-      ? getDaysInStock(
-          toIsoDate(new Date(campaign.activatedAt)),
-          new Date(campaign.endedAt),
-        )
+    campaign.status === "stopped" && vehicle.status === "sold"
+      ? getCalendarDaysBetween(campaign.activatedAt, campaign.endedAt)
       : null;
+
+  const soldAfterActivation = daysToSale !== null;
+  const funnelRecord = db.campaignFunnels.find((f) => f.campaignId === campaign.id);
+  const funnel = computeCampaignFunnel({
+    campaign,
+    vehicle,
+    daysActive,
+    funnelRecord,
+    enquiries: db.enquiries,
+    attributedVehicleIds,
+  });
 
   return {
     campaignId: campaign.id,
@@ -74,6 +74,7 @@ function buildCampaignItem(
     daysActive,
     soldAfterActivation,
     daysToSale,
+    funnel,
   };
 }
 
@@ -94,6 +95,7 @@ function summarizeGroup(items: CampaignPerformanceItem[]) {
     saleRateDenominator: denominator,
     observedSaleRatePct: saleRate(sold.length, denominator),
     averageDaysToSale: average(daysToSaleValues),
+    funnel: aggregateFunnels(items.map((i) => i.funnel)),
   };
 }
 
@@ -102,8 +104,9 @@ export function buildPerformanceOverview(
   now: Date = new Date(),
   role: UserRole = "dealer_admin",
 ): PerformanceOverview {
+  const attributedVehicleIds = new Set<string>();
   const items = db.campaigns
-    .map((c) => buildCampaignItem(c, db, now))
+    .map((c) => buildCampaignItem(c, db, now, attributedVehicleIds))
     .filter(
       (item): item is CampaignPerformanceItem =>
         item !== null && isDealershipInScope(role, item.dealershipId),
@@ -126,6 +129,7 @@ export function buildPerformanceOverview(
       soldAfterActivation: stats.soldAfterActivation,
       observedSaleRatePct: stats.observedSaleRatePct,
       averageDaysToSale: stats.averageDaysToSale,
+      funnel: stats.funnel,
     };
   });
 
@@ -145,6 +149,7 @@ export function buildPerformanceOverview(
       soldAfterActivation: stats.soldAfterActivation,
       observedSaleRatePct: stats.observedSaleRatePct,
       averageDaysToSale: stats.averageDaysToSale,
+      funnel: stats.funnel,
     };
   });
 
@@ -160,6 +165,7 @@ export function buildPerformanceOverview(
       saleRateDenominator: groupStats.saleRateDenominator,
       averageDaysToSale: groupStats.averageDaysToSale,
     },
+    funnel: groupStats.funnel,
     byDealership,
     byChannel,
     campaigns: items,
@@ -176,7 +182,7 @@ export function getCampaignPerformanceDetailInDb(
   if (!campaign) {
     throw new MockApiError(`Campaign "${campaignId}" was not found.`, 404);
   }
-  const item = buildCampaignItem(campaign, db, now);
+  const item = buildCampaignItem(campaign, db, now, new Set<string>());
   if (!item) {
     throw new MockApiError(`Vehicle for campaign "${campaignId}" was not found.`, 404);
   }

@@ -5,6 +5,24 @@ import type {
   IsoDateTime,
 } from "./domain";
 
+export type CampaignFunnelMetrics = {
+  impressions: number;
+  clicks: number;
+  enquiries: number;
+  pendingEnquiries: number;
+  convertedEnquiries: number;
+  lostEnquiries: number;
+  resolvedEnquiries: number;
+  attributedSales: number;
+  campaignSpendEur: number;
+  clickThroughRatePct: number | null;
+  clickToEnquiryRatePct: number | null;
+  resolvedEnquiryConversionPct: number | null;
+  costPerEnquiryEur: number | null;
+  costPerAttributedSaleEur: number | null;
+  reportingPeriod: string | null;
+};
+
 export type PerformanceSummary = {
   totalCampaigns: number;
   activeCampaigns: number;
@@ -28,6 +46,7 @@ export type DealershipPerformanceRow = {
   soldAfterActivation: number;
   observedSaleRatePct: number | null;
   averageDaysToSale: number | null;
+  funnel: CampaignFunnelMetrics;
 };
 
 export type ChannelPerformanceRow = {
@@ -41,6 +60,7 @@ export type ChannelPerformanceRow = {
   soldAfterActivation: number;
   observedSaleRatePct: number | null;
   averageDaysToSale: number | null;
+  funnel: CampaignFunnelMetrics;
 };
 
 export type CampaignPerformanceItem = {
@@ -61,11 +81,13 @@ export type CampaignPerformanceItem = {
   daysActive: number | null;
   soldAfterActivation: boolean;
   daysToSale: number | null;
+  funnel: CampaignFunnelMetrics;
 };
 
 export type PerformanceOverview = {
   generatedAt: IsoDateTime;
   summary: PerformanceSummary;
+  funnel: CampaignFunnelMetrics;
   byDealership: DealershipPerformanceRow[];
   byChannel: ChannelPerformanceRow[];
   campaigns: CampaignPerformanceItem[];

@@ -21,7 +21,7 @@ export function DashboardPage() {
 
   const refreshAction = (
     <>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
+      <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
         {isFetching ? "Refreshing…" : data ? `Updated ${formatTime(data.generatedAt)}` : null}
       </p>
       <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
@@ -65,17 +65,15 @@ export function DashboardPage() {
               <AgeingDistribution buckets={data.ageing} total={data.totals.inStock} />
             </div>
             <div className="min-w-0 xl:col-span-3">
-              <AttentionQueue items={data.attentionQueue} total={data.totals.requiringAttention} />
+              <AttentionQueue
+                items={data.attentionQueue}
+                total={data.totals.requiringAttention}
+                reservedBlockedCount={data.totals.reservedBlockedCount}
+              />
             </div>
           </div>
-          <div className="grid gap-6 xl:grid-cols-5">
-            <div className="min-w-0 xl:col-span-3">
-              <DealershipBreakdown dealerships={data.dealerships} buckets={data.ageing} />
-            </div>
-            <div className="xl:col-span-2">
-              <ActiveCampaigns items={data.activeCampaigns} total={data.totals.activeCampaigns} />
-            </div>
-          </div>
+          <DealershipBreakdown dealerships={data.dealerships} buckets={data.ageing} />
+          <ActiveCampaigns items={data.activeCampaigns} total={data.totals.activeCampaigns} />
         </div>
       )}
     </>

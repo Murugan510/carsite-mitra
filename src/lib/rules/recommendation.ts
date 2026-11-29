@@ -1,5 +1,6 @@
 import type {
   AgeingCategory,
+  Campaign,
   RecommendationDecision,
   RecommendationStatus,
   UserRole,
@@ -22,6 +23,42 @@ export type DecisionEligibility = {
   errorStatus: 403 | 409 | 422 | null;
 };
 
+export type CampaignLifecycleKind =
+  | "never_promoted"
+  | "active"
+  | "cancelled"
+  | "stopped_sold"
+  | "activation_failed";
+
+export type CampaignLifecycleSummary = {
+  kind: CampaignLifecycleKind;
+  label: string;
+};
+
+/**
+ * Derives the vehicle's promotional lifecycle state strictly from existing
+ * campaign records and vehicle status — never inferred from vehicle age alone.
+ */
+export function describeCampaignLifecycle(
+  campaigns: readonly Pick<Campaign, "status">[],
+  vehicleStatus: VehicleStatus,
+): CampaignLifecycleSummary {
+  if (campaigns.length === 0) {
+    return { kind: "never_promoted", label: "Never promoted" };
+  }
+  if (campaigns.some((c) => c.status === "active")) {
+    return { kind: "active", label: "Previously promoted, currently active" };
+  }
+  const latest = campaigns[0];
+  if (vehicleStatus === "sold" || latest.status === "stopped") {
+    return { kind: "stopped_sold", label: "Campaign stopped because vehicle was sold" };
+  }
+  if (latest.status === "activation_failed") {
+    return { kind: "activation_failed", label: "Previous activation failed" };
+  }
+  return { kind: "cancelled", label: "Previously promoted, cancelled" };
+}
+
 /**
  * Deterministic, explainable summary of why a vehicle is (or is not) flagged
  * for Sales Health attention. Never uses AI/ML claims.
@@ -31,8 +68,11 @@ export function explainVehicleFlag(input: {
   status: VehicleStatus;
   hasActiveCampaign: boolean;
   recommendationStatus: RecommendationStatus | null;
+  hasPreviousCampaigns?: boolean;
 }): VehicleFlagExplanation {
   const rule = getAgeingRule(input.daysInStock);
+  const neverPromoted120Plus =
+    rule.category === "120+" && input.hasPreviousCampaigns === false && !input.hasActiveCampaign;
 
   if (input.status === "sold") {
     return {
@@ -66,8 +106,12 @@ export function explainVehicleFlag(input: {
     return {
       ageingCategory: rule.category,
       flagged: true,
-      headline: "Aged 60+ days and currently reserved",
-      detail: `At ${input.daysInStock} days (${rule.category} band), this vehicle has crossed the ${rule.minDays}-day threshold. Demo assumption: campaign activation is blocked while reserved for a buyer.`,
+      headline: neverPromoted120Plus
+        ? "First-time intervention overdue · Reserved"
+        : "Aged 60+ days and currently reserved",
+      detail: neverPromoted120Plus
+        ? `This vehicle has exceeded the 120-day ageing threshold and has no previous promotional campaign. At ${input.daysInStock} days, campaign activation is blocked while reserved for a buyer.`
+        : `At ${input.daysInStock} days (${rule.category} band), this vehicle has crossed the ${rule.minDays}-day threshold. Demo assumption: campaign activation is blocked while reserved for a buyer.`,
     };
   }
 
@@ -81,8 +125,12 @@ export function explainVehicleFlag(input: {
   return {
     ageingCategory: rule.category,
     flagged: true,
-    headline: `Requires attention (${rule.category} days in stock)`,
-    detail: `In stock for ${input.daysInStock} days with no active campaign, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.${decisionSuffix}`,
+    headline: neverPromoted120Plus
+      ? "First-time intervention overdue"
+      : `Requires attention (${rule.category} days in stock)`,
+    detail: neverPromoted120Plus
+      ? `This vehicle has exceeded the 120-day ageing threshold and has no previous promotional campaign. Eligible for ${rule.actionLabel}.${decisionSuffix}`
+      : `In stock for ${input.daysInStock} days with no active campaign, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.${decisionSuffix}`,
   };
 }
 
@@ -134,6 +182,13 @@ export function evaluateRecommendationDecision(input: {
       return {
         allowed: false,
         reason: "An active campaign is already running for this vehicle.",
+        errorStatus: 409,
+      };
+    }
+    if (input.recommendationStatus === "rejected" || input.recommendationStatus === "deferred") {
+      return {
+        allowed: false,
+        reason: `Recommendation is currently ${input.recommendationStatus} and cannot be activated.`,
         errorStatus: 409,
       };
     }

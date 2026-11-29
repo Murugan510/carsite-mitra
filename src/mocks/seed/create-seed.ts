@@ -1,6 +1,8 @@
 import { getAgeingRule, toIsoDate } from "@/lib/rules/ageing";
 import type {
   Campaign,
+  CampaignEnquiry,
+  CampaignFunnelRecord,
   CampaignHistoryRecord,
   CampaignType,
   Dealership,
@@ -19,6 +21,8 @@ export type SeedData = {
   campaigns: Campaign[];
   inventoryHistory: InventoryHistoryRecord[];
   campaignHistory: CampaignHistoryRecord[];
+  campaignFunnels: CampaignFunnelRecord[];
+  enquiries: CampaignEnquiry[];
   processedIdempotencyKeys: string[];
 };
 
@@ -122,13 +126,15 @@ export function createSeed(now: Date): SeedData {
     stockCounters.set(dealership.id, stockNo);
 
     const id = `veh-${pad(i + 1, 3)}`;
+    const mfgYear = Math.min(rng.int(2016, 2024), now.getFullYear());
     const vehicle: Vehicle = {
       id,
       stockReference: `${dealership.id.toUpperCase()}-${pad(stockNo, 3)}`,
       registration: `KA ${pad(rng.int(1, 53), 2)} ${String.fromCharCode(65 + rng.int(0, 25), 65 + rng.int(0, 25))} ${pad(rng.int(1, 9999), 4)}`,
       make: entry.make,
       model: entry.model,
-      year: rng.int(2016, 2024),
+      year: mfgYear,
+      manufacturingYear: mfgYear,
       category: entry.category,
       mileageKm: rng.int(8, 120) * 1000,
       priceEur: listPrice,
@@ -242,6 +248,263 @@ export function createSeed(now: Date): SeedData {
     recommendations.push(recommendation);
   }
 
+  // Deterministic cancelled campaign examples (1 in 60–89, 1 in 90–119) on available vehicles.
+  const cancelledTargets: Array<"social_media_promotion" | "enhanced_tiktok_promotion"> = [
+    "social_media_promotion",
+    "enhanced_tiktok_promotion",
+  ];
+  for (const targetType of cancelledTargets) {
+    const candidate = campaigns.find((c) => {
+      if (c.status !== "active" || c.type !== targetType) return false;
+      const v = vehicles.find((veh) => veh.id === c.vehicleId);
+      return v?.status === "available";
+    });
+    if (!candidate) continue;
+
+    const activatedMs = new Date(candidate.activatedAt ?? candidate.createdAt).getTime();
+    const endedAt = iso(new Date(Math.min(now.getTime(), activatedMs + 2 * 24 * 60 * 60 * 1000)));
+    candidate.status = "cancelled";
+    candidate.endedAt = endedAt;
+
+    campaignHistory.push({
+      id: `ch-${candidate.id}-3`,
+      campaignId: candidate.id,
+      vehicleId: candidate.vehicleId,
+      occurredAt: endedAt,
+      type: "cancelled",
+      note: "Cancelled by Marketing Manager (demo history)",
+    });
+
+    const linkedRec = recommendations.find(
+      (r) => r.vehicleId === candidate.vehicleId && r.campaignId === candidate.id,
+    );
+    if (linkedRec && linkedRec.status === "activated") {
+      linkedRec.status = "pending";
+    }
+  }
+
+  // Deterministic sold-stopped historical examples kept outside the 150 in-stock baseline.
+  const soldHistoricalSpecs = [
+    {
+      dealershipId: "hsr",
+      daysInStock: 78,
+      activatedDaysAgo: 12,
+      soldDaysAgo: 3,
+      catalogueIndex: 2,
+      year: 2022,
+      mileageKm: 34000,
+    },
+    {
+      dealershipId: "wfd",
+      daysInStock: 104,
+      activatedDaysAgo: 14,
+      soldDaysAgo: 5,
+      catalogueIndex: 5,
+      year: 2021,
+      mileageKm: 48000,
+    },
+  ] as const;
+
+  for (const spec of soldHistoricalSpecs) {
+    const dealership = DEALERSHIPS.find((d) => d.id === spec.dealershipId)!;
+    const entry = CATALOGUE[spec.catalogueIndex % CATALOGUE.length];
+    const added = daysAgo(now, spec.daysInStock, 9);
+    const activatedAt = iso(daysAgo(now, spec.activatedDaysAgo, 11));
+    const soldAt = iso(daysAgo(now, spec.soldDaysAgo, 16));
+    const listPrice = Math.round(((entry.priceEur[0] + entry.priceEur[1]) / 2) / 50) * 50;
+    const stockNo = (stockCounters.get(dealership.id) ?? 0) + 1;
+    stockCounters.set(dealership.id, stockNo);
+
+    const vehicleId = `veh-${pad(vehicles.length + 1, 3)}`;
+    const rule = getAgeingRule(spec.daysInStock);
+
+    const soldMfgYear = Math.min(spec.year, now.getFullYear());
+    vehicles.push({
+      id: vehicleId,
+      stockReference: `${dealership.id.toUpperCase()}-${pad(stockNo, 3)}`,
+      registration: `KA 03 MN ${pad(7100 + vehicles.length, 4)}`,
+      make: entry.make,
+      model: entry.model,
+      year: soldMfgYear,
+      manufacturingYear: soldMfgYear,
+      category: entry.category,
+      mileageKm: spec.mileageKm,
+      priceEur: listPrice,
+      dealershipId: dealership.id,
+      status: "sold",
+      dateAdded: toIsoDate(added),
+    });
+
+    inventoryHistory.push(
+      {
+        id: `ih-${vehicleId}-1`,
+        vehicleId,
+        occurredAt: iso(added),
+        type: "added_to_stock",
+        dealershipId: dealership.id,
+        priceEur: listPrice,
+      },
+      {
+        id: `ih-${vehicleId}-2`,
+        vehicleId,
+        occurredAt: soldAt,
+        type: "status_changed",
+        from: "available",
+        to: "sold",
+      },
+    );
+
+    const campaignId = `cmp-${pad(campaigns.length + 1, 3)}`;
+    campaigns.push({
+      id: campaignId,
+      vehicleId,
+      type: rule.action as CampaignType,
+      dailyCostEur: rule.dailyCostEur,
+      status: "stopped",
+      createdAt: activatedAt,
+      activatedAt,
+      endedAt: soldAt,
+    });
+
+    campaignHistory.push(
+      {
+        id: `ch-${campaignId}-1`,
+        campaignId,
+        vehicleId,
+        occurredAt: activatedAt,
+        type: "activation_requested",
+      },
+      {
+        id: `ch-${campaignId}-2`,
+        campaignId,
+        vehicleId,
+        occurredAt: activatedAt,
+        type: "activated",
+      },
+      {
+        id: `ch-${campaignId}-3`,
+        campaignId,
+        vehicleId,
+        occurredAt: soldAt,
+        type: "stopped",
+        note: "Vehicle marked as sold",
+      },
+    );
+
+    recommendations.push({
+      id: `rec-${pad(recommendations.length + 1, 3)}`,
+      vehicleId,
+      ageingCategory: rule.category,
+      action: rule.action as CampaignType,
+      channel: rule.channel,
+      dailyCostEur: rule.dailyCostEur,
+      reason: `In stock for ${spec.daysInStock} days, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.`,
+      status: "activated",
+      createdAt: iso(daysAgo(now, spec.daysInStock - rule.minDays, 10)),
+      decidedAt: activatedAt,
+      decidedByRole: "marketing_manager",
+      decisionNote: null,
+      campaignId,
+    });
+  }
+
+  const campaignFunnels: CampaignFunnelRecord[] = [];
+  const enquiries: CampaignEnquiry[] = [];
+  const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
+
+  campaigns.forEach((c, idx) => {
+    const vehicle = vehicleById.get(c.vehicleId);
+    if (!vehicle) return;
+
+    const activatedDate = c.activatedAt ? new Date(c.activatedAt) : new Date(c.createdAt);
+    const endDate = c.endedAt ? new Date(c.endedAt) : now;
+    const reportingPeriod = `${toIsoDate(activatedDate)} to ${toIsoDate(endDate)}`;
+
+    if (c.status === "activation_failed" || !c.activatedAt) {
+      campaignFunnels.push({
+        campaignId: c.id,
+        impressions: 0,
+        clicks: 0,
+        reportingPeriod,
+      });
+      return;
+    }
+
+    const isTikTok = c.type === "enhanced_tiktok_promotion";
+    const tier = idx % 3; // 0: strong, 1: average, 2: weak
+    const baseImpressions = isTikTok
+      ? tier === 0
+        ? 4200
+        : tier === 1
+          ? 2600
+          : 1400
+      : tier === 0
+        ? 2900
+        : tier === 1
+          ? 1850
+          : 980;
+    const impressions = baseImpressions + (idx % 7) * 140;
+    const ctrFactor = tier === 0 ? 0.042 : tier === 1 ? 0.028 : 0.014;
+    const clicks = Math.max(8, Math.round(impressions * ctrFactor));
+
+    campaignFunnels.push({
+      campaignId: c.id,
+      impressions,
+      clicks,
+      reportingPeriod,
+    });
+
+    if (c.status === "stopped" && vehicle.status === "sold") {
+      enquiries.push(
+        {
+          id: `enq-${pad(enquiries.length + 1, 3)}`,
+          campaignId: c.id,
+          vehicleId: vehicle.id,
+          dealershipId: vehicle.dealershipId,
+          createdAt: c.endedAt ?? c.activatedAt,
+          status: "converted",
+          attributedVehicleId: vehicle.id,
+        },
+        {
+          id: `enq-${pad(enquiries.length + 2, 3)}`,
+          campaignId: c.id,
+          vehicleId: vehicle.id,
+          dealershipId: vehicle.dealershipId,
+          createdAt: c.activatedAt,
+          status: "lost",
+        },
+      );
+      if (idx % 2 === 0) {
+        enquiries.push({
+          id: `enq-${pad(enquiries.length + 3, 3)}`,
+          campaignId: c.id,
+          vehicleId: vehicle.id,
+          dealershipId: vehicle.dealershipId,
+          createdAt: c.activatedAt,
+          status: "pending",
+        });
+      }
+      return;
+    }
+
+    // Ensure some active/cancelled campaigns have zero enquiries and zero attributed sales.
+    if (idx % 5 === 0) {
+      return;
+    }
+
+    const enquiryCount = tier === 0 ? 3 : tier === 1 ? 2 : 1;
+    for (let e = 0; e < enquiryCount; e++) {
+      enquiries.push({
+        id: `enq-${pad(enquiries.length + 1, 3)}`,
+        campaignId: c.id,
+        vehicleId: vehicle.id,
+        dealershipId: vehicle.dealershipId,
+        createdAt: c.activatedAt,
+        status: e % 2 === 0 ? "pending" : "lost",
+      });
+    }
+  });
+
   return {
     dealerships: [...DEALERSHIPS],
     vehicles,
@@ -249,6 +512,8 @@ export function createSeed(now: Date): SeedData {
     campaigns,
     inventoryHistory,
     campaignHistory,
+    campaignFunnels,
+    enquiries,
     processedIdempotencyKeys: [],
   };
 }

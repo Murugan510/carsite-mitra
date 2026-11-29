@@ -7,15 +7,34 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatDailyCost, formatDate, formatTime } from "@/lib/format";
 import { AGEING_RULES } from "@/lib/rules/ageing";
 import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
-import type { Campaign, CampaignHistoryRecord, CampaignStatus, UserRole } from "@/types/domain";
+import { describeCampaignLifecycle, type CampaignLifecycleKind } from "@/lib/rules/recommendation";
+import type {
+  Campaign,
+  CampaignHistoryRecord,
+  CampaignStatus,
+  UserRole,
+  VehicleStatus,
+} from "@/types/domain";
 
 type Props = {
   campaigns: Campaign[];
   history: CampaignHistoryRecord[];
+  vehicleStatus?: VehicleStatus;
   role: UserRole;
   isMutating: boolean;
   onRetry: (campaignId: string) => void;
   onCancel: (campaignId: string) => void;
+};
+
+const LIFECYCLE_BADGE: Record<
+  CampaignLifecycleKind,
+  "default" | "secondary" | "outline" | "destructive"
+> = {
+  never_promoted: "outline",
+  active: "default",
+  cancelled: "outline",
+  stopped_sold: "secondary",
+  activation_failed: "destructive",
 };
 
 const CAMPAIGN_BADGE: Record<
@@ -39,29 +58,40 @@ const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
 export function CampaignStatusCard({
   campaigns,
   history,
+  vehicleStatus = "available",
   role,
   isMutating,
   onRetry,
   onCancel,
 }: Props) {
   const canManage = canRetryOrCancelCampaign(role);
+  const lifecycle = describeCampaignLifecycle(campaigns, vehicleStatus);
   const actionLabel = (type: Campaign["type"]) =>
     AGEING_RULES.find((r) => r.action === type)?.actionLabel ?? type;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Campaign status &amp; history</CardTitle>
-        <CardDescription>
-          Current promotional campaigns and append-only lifecycle events.
-        </CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>Campaign status &amp; history</CardTitle>
+            <CardDescription>
+              Current promotional campaigns and append-only lifecycle events.
+            </CardDescription>
+          </div>
+          <Badge variant={LIFECYCLE_BADGE[lifecycle.kind]}>{lifecycle.label}</Badge>
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
         {campaigns.length === 0 ? (
           <EmptyState
             icon={Megaphone}
-            title="No campaigns yet"
-            description="Activate the recommendation to start a promotional campaign."
+            title="Never promoted"
+            description={
+              vehicleStatus === "reserved"
+                ? "No previous promotional campaigns or activation attempts. Campaign activation is blocked while reserved."
+                : "No previous promotional campaigns or activation attempts recorded for this vehicle."
+            }
           />
         ) : (
           <ul className="space-y-3">

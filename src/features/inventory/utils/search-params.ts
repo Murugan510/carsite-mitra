@@ -1,4 +1,4 @@
-import type { AgeingCategory, UserRole, VehicleStatus } from "@/types/domain";
+import type { AgeingCategory, OlderModelRiskStatus, UserRole, VehicleStatus } from "@/types/domain";
 import type {
   InventoryPageSize,
   InventoryQueryParams,
@@ -13,6 +13,7 @@ export const DEFAULT_INVENTORY_PARAMS: InventoryQueryParams = {
   dealershipId: undefined,
   status: undefined,
   ageingCategory: undefined,
+  olderModel: undefined,
   make: undefined,
   sortBy: "daysInStock",
   sortOrder: "desc",
@@ -22,6 +23,7 @@ export const DEFAULT_INVENTORY_PARAMS: InventoryQueryParams = {
 
 const VALID_STATUSES: readonly VehicleStatus[] = ["available", "reserved", "sold"];
 const VALID_AGEING: readonly AgeingCategory[] = ["0-59", "60-89", "90-119", "120+"];
+const VALID_OLDER_MODEL: readonly OlderModelRiskStatus[] = ["older_model", "not_older", "unknown"];
 const VALID_SORT_FIELDS: readonly InventorySortField[] = [
   "daysInStock",
   "priceEur",
@@ -53,6 +55,9 @@ export function parseInventorySearchParams(
   const rawAgeing = searchParams.get("ageingCategory");
   const ageingCategory = isOneOf(rawAgeing, VALID_AGEING) ? rawAgeing : undefined;
 
+  const rawOlderModel = searchParams.get("olderModel");
+  const olderModel = isOneOf(rawOlderModel, VALID_OLDER_MODEL) ? rawOlderModel : undefined;
+
   const rawSortBy = searchParams.get("sortBy");
   const sortBy = isOneOf(rawSortBy, VALID_SORT_FIELDS)
     ? rawSortBy
@@ -77,6 +82,7 @@ export function parseInventorySearchParams(
     dealershipId,
     status,
     ageingCategory,
+    olderModel,
     make,
     sortBy,
     sortOrder,
@@ -92,6 +98,7 @@ export function buildInventorySearchParams(params: InventoryQueryParams): URLSea
   if (params.dealershipId) next.set("dealershipId", params.dealershipId);
   if (params.status) next.set("status", params.status);
   if (params.ageingCategory) next.set("ageingCategory", params.ageingCategory);
+  if (params.olderModel) next.set("olderModel", params.olderModel);
   if (params.make) next.set("make", params.make);
   if (params.sortBy !== DEFAULT_INVENTORY_PARAMS.sortBy) next.set("sortBy", params.sortBy);
   if (params.sortOrder !== DEFAULT_INVENTORY_PARAMS.sortOrder) {
@@ -108,6 +115,7 @@ export function hasActiveInventoryFilters(params: InventoryQueryParams): boolean
       params.dealershipId ||
       params.status ||
       params.ageingCategory ||
+      params.olderModel ||
       params.make,
   );
 }

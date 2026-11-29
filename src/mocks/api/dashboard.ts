@@ -5,8 +5,10 @@ import {
   getAgeingRule,
   getDaysInStock,
   isInStock,
+  PROMOTION_THRESHOLD_DAYS,
   requiresAttention,
 } from "@/lib/rules/ageing";
+import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import { isDealershipInScope } from "@/lib/rules/permissions";
 import type {
   ActiveCampaignItem,
@@ -147,6 +149,15 @@ export function buildDashboardOverview(
       activeCampaignDailySpendEur: activeCampaigns.reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0),
       failedActivations: db.campaigns.filter(
         (c) => c.status === "activation_failed" && stockById.has(c.vehicleId),
+      ).length,
+      olderModelCount: stock.filter(
+        (s) => assessOlderModelRisk(s.vehicle.manufacturingYear, now).isOlderModel,
+      ).length,
+      reservedBlockedCount: stockWithAttention.filter(
+        (s) =>
+          s.vehicle.status === "reserved" &&
+          s.daysInStock >= PROMOTION_THRESHOLD_DAYS &&
+          !vehiclesWithActiveCampaign.has(s.vehicle.id),
       ).length,
     },
     ageing: AGEING_RULES.map((rule) => ({

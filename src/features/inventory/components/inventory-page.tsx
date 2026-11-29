@@ -77,7 +77,7 @@ export function InventoryPage() {
 
   const handleFilterChange = (
     patch: Partial<
-      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "make">
+      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "olderModel" | "make">
     >,
   ) => {
     updateUrl({ ...params, ...patch, page: 1 });

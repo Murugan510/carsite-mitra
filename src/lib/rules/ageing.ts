@@ -1,5 +1,6 @@
 import type {
   AgeingCategory,
+  CampaignStatus,
   IsoDate,
   RecommendedAction,
   VehicleStatus,
@@ -54,11 +55,18 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     minDays: 120,
     maxDays: null,
     action: "escalated_intervention",
-    actionLabel: "Escalated promotion / additional marketing intervention",
+    actionLabel: "Priority Marketing Intervention",
     channel: "Escalated multi-channel",
     dailyCostEur: null,
   },
 ];
+
+export const PRIORITY_INTERVENTION_DESCRIPTION =
+  "Requires management review and a tailored promotional strategy.";
+
+export function getAgeingActionDescription(category: AgeingCategory): string | null {
+  return category === "120+" ? PRIORITY_INTERVENTION_DESCRIPTION : null;
+}
 
 /** First threshold at which a promotion is recommended. */
 export const PROMOTION_THRESHOLD_DAYS = 60;
@@ -84,6 +92,47 @@ export function getDaysInStock(dateAdded: IsoDate, now: Date): number {
   return Math.max(0, Math.round(diff / MS_PER_DAY));
 }
 
+/** Parses a timestamp safely, returning `null` for missing or invalid values. */
+export function parseValidDate(value: string | Date | null | undefined): Date | null {
+  if (!value) return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Calendar days between two timestamps in local calendar-day semantics.
+ * Returns `null` if either timestamp is missing/invalid, and clamps to `>= 0`.
+ */
+export function getCalendarDaysBetween(
+  start: string | Date | null | undefined,
+  end: string | Date | null | undefined,
+): number | null {
+  const startDate = parseValidDate(start);
+  const endDate = parseValidDate(end);
+  if (!startDate || !endDate) return null;
+  const diff = isoDateToUtcMs(toIsoDate(endDate)) - isoDateToUtcMs(toIsoDate(startDate));
+  return Math.max(0, Math.round(diff / MS_PER_DAY));
+}
+
+/**
+ * Computes campaign active duration in calendar days:
+ * - active: `now - activatedAt`
+ * - cancelled / stopped: `endedAt - activatedAt`
+ * - activation_failed or missing/invalid timestamps: `null`
+ */
+export function getCampaignDaysActive(
+  campaign: { status: CampaignStatus; activatedAt: string | null; endedAt: string | null },
+  now: Date = new Date(),
+): number | null {
+  if (campaign.status === "activation_failed" || !campaign.activatedAt) {
+    return null;
+  }
+  if (campaign.status === "active") {
+    return getCalendarDaysBetween(campaign.activatedAt, now);
+  }
+  return getCalendarDaysBetween(campaign.activatedAt, campaign.endedAt);
+}
+
 export function getAgeingRule(daysInStock: number): AgeingRule {
   for (let i = AGEING_RULES.length - 1; i >= 0; i--) {
     if (daysInStock >= AGEING_RULES[i].minDays) return AGEING_RULES[i];
@@ -107,8 +156,9 @@ export function isInStock(status: VehicleStatus): boolean {
 }
 
 /**
- * Assumption (documented in CLAUDE.md): an in-stock vehicle requires attention
- * when a promotion threshold applies (60+ days) and it has no active campaign.
+ * An available in-stock vehicle requires promotional attention when a promotion
+ * threshold applies (60+ days) and it has no active campaign. Reserved vehicles
+ * are excluded because campaign activation is blocked while reserved.
  */
 export function requiresAttention(input: {
   status: VehicleStatus;
@@ -116,7 +166,7 @@ export function requiresAttention(input: {
   hasActiveCampaign: boolean;
 }): boolean {
   return (
-    isInStock(input.status) &&
+    input.status === "available" &&
     input.daysInStock >= PROMOTION_THRESHOLD_DAYS &&
     !input.hasActiveCampaign
   );

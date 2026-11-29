@@ -2,7 +2,13 @@ import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AGEING_RULES, getAgeingCategoryLabel } from "@/lib/rules/ageing";
-import type { AgeingCategory, Dealership, RecommendationStatus, VehicleStatus } from "@/types/domain";
+import type {
+  AgeingCategory,
+  Dealership,
+  OlderModelRiskStatus,
+  RecommendationStatus,
+  VehicleStatus,
+} from "@/types/domain";
 import type { SalesHealthQueryParams } from "@/types/sales-health";
 
 type Props = {
@@ -15,7 +21,7 @@ type Props = {
     patch: Partial<
       Pick<
         SalesHealthQueryParams,
-        "dealershipId" | "ageingCategory" | "status" | "recommendationStatus"
+        "dealershipId" | "ageingCategory" | "olderModel" | "status" | "recommendationStatus"
       >
     >,
   ) => void;
@@ -38,7 +44,7 @@ export function SalesHealthFilters({
 
   return (
     <section aria-label="Filter sales health" className="rounded-xl border bg-card p-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
         <div className="sm:col-span-2">
           <label
             htmlFor="sales-health-search"
@@ -157,6 +163,30 @@ export function SalesHealthFilters({
             <option value="deferred">Deferred</option>
             <option value="rejected">Rejected</option>
             <option value="activated">Activated</option>
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="sh-filter-older-model"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Older model
+          </label>
+          <select
+            id="sh-filter-older-model"
+            value={params.olderModel ?? ""}
+            onChange={(e) =>
+              onFilterChange({
+                olderModel: (e.target.value || undefined) as OlderModelRiskStatus | undefined,
+              })
+            }
+            className={selectClassName}
+          >
+            <option value="">All</option>
+            <option value="older_model">Older Model</option>
+            <option value="not_older">Not Older Model</option>
+            <option value="unknown">Unknown</option>
           </select>
         </div>
       </div>

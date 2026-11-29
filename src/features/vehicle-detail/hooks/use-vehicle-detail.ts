@@ -6,6 +6,7 @@ import {
   dashboardKeys,
   inventoryKeys,
   performanceKeys,
+  promoteKeys,
   salesHealthKeys,
   vehicleDetailKeys,
 } from "@/lib/query-keys";
@@ -45,6 +46,7 @@ function useInvalidateRelated(vehicleId: string) {
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
     void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
+    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
   };
 
   const onError = () => {
@@ -55,6 +57,7 @@ function useInvalidateRelated(vehicleId: string) {
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
     void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
+    void queryClient.invalidateQueries({ queryKey: promoteKeys.all });
   };
 
   return { onSuccess, onError };
