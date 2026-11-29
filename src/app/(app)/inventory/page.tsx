@@ -1,19 +1,26 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { PageHeader } from "@/components/shared/page-header";
+import { InventoryPage } from "@/features/inventory/components/inventory-page";
+import { InventorySkeleton } from "@/features/inventory/components/inventory-skeleton";
 
 export const metadata: Metadata = { title: "Inventory" };
 
 export default function Page() {
   return (
-    <ModulePlaceholder
-      title="Inventory"
-      description="Search, filter and sort every vehicle in stock."
-      planned={[
-        "Server-side search, filters, sorting and pagination (10 / 20 / 50 per page)",
-        "Stock reference, make, model, price, date added, days in stock, status",
-        "Recommended next action and link to vehicle detail",
-      ]}
-    />
+    <Suspense
+      fallback={
+        <>
+          <PageHeader
+            title="Inventory"
+            description="Search, filter and sort vehicles across HSR Layout, Whitefield and Indiranagar."
+          />
+          <InventorySkeleton />
+        </>
+      }
+    >
+      <InventoryPage />
+    </Suspense>
   );
 }

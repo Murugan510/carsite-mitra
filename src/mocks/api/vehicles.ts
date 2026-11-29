@@ -1,12 +1,148 @@
-import { MockApiError } from "@/lib/mock-api";
-import type { Vehicle } from "@/types/domain";
+import { MockApiError, mockResponse } from "@/lib/mock-api";
+import { getAgeingRule, getDaysInStock, requiresAttention } from "@/lib/rules/ageing";
+import type { CampaignStatus, Vehicle } from "@/types/domain";
+import type {
+  InventoryQueryParams,
+  VehicleListItem,
+  VehicleListResponse,
+} from "@/types/inventory";
 
-import type { MockDb } from "../db";
+import { getDb, type MockDb } from "../db";
 
 export type MarkVehicleSoldResult = {
   vehicle: Vehicle;
   stoppedCampaignIds: string[];
 };
+
+function getLatestCampaignStatusByVehicle(db: MockDb): Map<string, CampaignStatus> {
+  const latest = new Map<string, { status: CampaignStatus; createdAt: string }>();
+  for (const c of db.campaigns) {
+    const existing = latest.get(c.vehicleId);
+    if (!existing || c.createdAt > existing.createdAt) {
+      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
+    }
+  }
+  const result = new Map<string, CampaignStatus>();
+  for (const [vehicleId, entry] of latest) {
+    result.set(vehicleId, entry.status);
+  }
+  return result;
+}
+
+function compareItems(
+  a: VehicleListItem,
+  b: VehicleListItem,
+  sortBy: InventoryQueryParams["sortBy"],
+): number {
+  switch (sortBy) {
+    case "daysInStock":
+      return a.daysInStock - b.daysInStock;
+    case "priceEur":
+      return a.priceEur - b.priceEur;
+    case "dateAdded":
+      return a.dateAdded.localeCompare(b.dateAdded);
+    case "make": {
+      const makeCmp = a.make.localeCompare(b.make);
+      return makeCmp !== 0 ? makeCmp : a.model.localeCompare(b.model);
+    }
+    case "stockReference":
+      return a.stockReference.localeCompare(b.stockReference);
+  }
+}
+
+/**
+ * Pure server-side inventory query over the complete dataset:
+ * enriches derived fields, filters, sorts, and paginates.
+ */
+export function queryVehiclesInDb(
+  db: MockDb,
+  params: InventoryQueryParams,
+  now: Date = new Date(),
+): VehicleListResponse {
+  const dealershipName = new Map(db.dealerships.map((d) => [d.id, d.name]));
+  const activeVehicleIds = new Set(
+    db.campaigns.filter((c) => c.status === "active").map((c) => c.vehicleId),
+  );
+  const campaignStatusByVehicle = getLatestCampaignStatusByVehicle(db);
+
+  const enriched: VehicleListItem[] = db.vehicles.map((v) => {
+    const daysInStock = getDaysInStock(v.dateAdded, now);
+    const rule = getAgeingRule(daysInStock);
+    const hasActiveCampaign = activeVehicleIds.has(v.id);
+
+    return {
+      id: v.id,
+      stockReference: v.stockReference,
+      registration: v.registration,
+      make: v.make,
+      model: v.model,
+      year: v.year,
+      category: v.category,
+      mileageKm: v.mileageKm,
+      priceEur: v.priceEur,
+      dealershipId: v.dealershipId,
+      dealershipName: dealershipName.get(v.dealershipId) ?? v.dealershipId,
+      status: v.status,
+      dateAdded: v.dateAdded,
+      daysInStock,
+      ageingCategory: rule.category,
+      recommendedAction: rule.action,
+      recommendedActionLabel: rule.actionLabel,
+      dailyCostEur: rule.dailyCostEur,
+      requiresAttention: requiresAttention({
+        status: v.status,
+        daysInStock,
+        hasActiveCampaign,
+      }),
+      campaignStatus: campaignStatusByVehicle.get(v.id) ?? null,
+    };
+  });
+
+  const search = params.search.trim().toLowerCase();
+  const filtered = enriched.filter((item) => {
+    if (params.dealershipId && item.dealershipId !== params.dealershipId) return false;
+    if (params.status && item.status !== params.status) return false;
+    if (params.ageingCategory && item.ageingCategory !== params.ageingCategory) return false;
+    if (params.make && item.make !== params.make) return false;
+    if (search) {
+      const haystack = `${item.stockReference} ${item.registration} ${item.make} ${item.model} ${item.dealershipName}`.toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+    return true;
+  });
+
+  const direction = params.sortOrder === "asc" ? 1 : -1;
+  const sorted = [...filtered].sort((a, b) => {
+    const primary = compareItems(a, b, params.sortBy) * direction;
+    return primary !== 0 ? primary : a.stockReference.localeCompare(b.stockReference);
+  });
+
+  const total = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(total / params.limit));
+  const safePage = Math.max(1, Math.min(params.page, totalPages));
+  const start = (safePage - 1) * params.limit;
+  const items = sorted.slice(start, start + params.limit);
+
+  const makes = Array.from(new Set(db.vehicles.map((v) => v.make))).sort((a, b) =>
+    a.localeCompare(b),
+  );
+
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize: params.limit,
+    facets: {
+      dealerships: [...db.dealerships],
+      makes,
+    },
+  };
+}
+
+/** Mock handler for `GET /api/vehicles`. */
+export function getVehicles(params: InventoryQueryParams): Promise<VehicleListResponse> {
+  return mockResponse(queryVehiclesInDb(getDb(), params, new Date()));
+}
 
 /**
  * Pure mock-DB transition for marking a vehicle as sold.
