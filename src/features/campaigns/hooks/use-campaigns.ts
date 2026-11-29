@@ -4,6 +4,7 @@ import {
   campaignKeys,
   dashboardKeys,
   inventoryKeys,
+  performanceKeys,
   vehicleDetailKeys,
 } from "@/lib/query-keys";
 import type { CampaignQueryParams } from "@/types/campaigns";
@@ -40,6 +41,7 @@ function useInvalidateCampaignRelated() {
     void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.all });
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
   };
 
   return { onSuccess: invalidateAll, onError: invalidateAll };

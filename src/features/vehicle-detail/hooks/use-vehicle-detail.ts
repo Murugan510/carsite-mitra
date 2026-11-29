@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { campaignKeys, dashboardKeys, inventoryKeys, vehicleDetailKeys } from "@/lib/query-keys";
+import {
+  campaignKeys,
+  dashboardKeys,
+  inventoryKeys,
+  performanceKeys,
+  vehicleDetailKeys,
+} from "@/lib/query-keys";
 import type { UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
@@ -32,6 +38,7 @@ function useInvalidateRelated(vehicleId: string) {
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
+    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
   };
 
   const onError = () => {
@@ -40,6 +47,7 @@ function useInvalidateRelated(vehicleId: string) {
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
+    void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
   };
 
   return { onSuccess, onError };

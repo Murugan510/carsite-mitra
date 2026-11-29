@@ -59,5 +59,12 @@ describe("campaigns mock API", () => {
     const afterCancel = getCampaignDetailInDb(db, failed.id, later);
     expect(afterCancel.item.status).toBe("cancelled");
     expect(afterCancel.history[0].type).toBe("cancelled");
+
+    // Daily spend only includes active campaigns (cancelled/stopped/failed excluded)
+    const afterSummary = queryCampaignsInDb(db, DEFAULT_CAMPAIGN_PARAMS, later).summary;
+    const expectedActiveSpend = db.campaigns
+      .filter((c) => c.status === "active")
+      .reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0);
+    expect(afterSummary.activeDailySpendEur).toBe(expectedActiveSpend);
   });
 });

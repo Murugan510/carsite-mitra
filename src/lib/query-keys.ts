@@ -25,3 +25,9 @@ export const campaignKeys = {
   list: (params: CampaignQueryParams) => [...campaignKeys.all, "list", params] as const,
   detail: (campaignId: string) => [...campaignKeys.all, "detail", campaignId] as const,
 };
+
+export const performanceKeys = {
+  all: ["performance"] as const,
+  overview: () => [...performanceKeys.all, "overview"] as const,
+  campaign: (campaignId: string) => [...performanceKeys.all, "campaign", campaignId] as const,
+};

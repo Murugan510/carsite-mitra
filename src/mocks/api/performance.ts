@@ -1,0 +1,193 @@
+import { MockApiError, mockResponse } from "@/lib/mock-api";
+import { AGEING_RULES, getDaysInStock, toIsoDate } from "@/lib/rules/ageing";
+import type { Campaign, CampaignType } from "@/types/domain";
+import type {
+  CampaignPerformanceDetail,
+  CampaignPerformanceItem,
+  ChannelPerformanceRow,
+  DealershipPerformanceRow,
+  PerformanceOverview,
+} from "@/types/performance";
+
+import { getDb, type MockDb } from "../db";
+
+function average(values: number[]): number | null {
+  if (values.length === 0) return null;
+  return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+}
+
+function saleRate(soldCount: number, denominator: number): number | null {
+  if (denominator === 0) return null;
+  return Math.round((soldCount / denominator) * 1000) / 10;
+}
+
+function getRuleMeta(type: CampaignType) {
+  return AGEING_RULES.find((r) => r.action === type);
+}
+
+function buildCampaignItem(
+  campaign: Campaign,
+  db: MockDb,
+  now: Date,
+): CampaignPerformanceItem | null {
+  const vehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
+  if (!vehicle) return null;
+  const dealership = db.dealerships.find((d) => d.id === vehicle.dealershipId);
+  const rule = getRuleMeta(campaign.type);
+
+  const daysActive = campaign.activatedAt
+    ? getDaysInStock(
+        toIsoDate(new Date(campaign.activatedAt)),
+        campaign.endedAt ? new Date(campaign.endedAt) : now,
+      )
+    : null;
+
+  const soldAfterActivation =
+    campaign.status === "stopped" &&
+    vehicle.status === "sold" &&
+    campaign.activatedAt !== null;
+
+  const daysToSale =
+    soldAfterActivation && campaign.activatedAt && campaign.endedAt
+      ? getDaysInStock(
+          toIsoDate(new Date(campaign.activatedAt)),
+          new Date(campaign.endedAt),
+        )
+      : null;
+
+  return {
+    campaignId: campaign.id,
+    vehicleId: vehicle.id,
+    stockReference: vehicle.stockReference,
+    make: vehicle.make,
+    model: vehicle.model,
+    dealershipId: vehicle.dealershipId,
+    dealershipName: dealership?.name ?? vehicle.dealershipId,
+    type: campaign.type,
+    actionLabel: rule?.actionLabel ?? campaign.type,
+    channel: rule?.channel ?? "Promotional channel",
+    status: campaign.status,
+    dailyCostEur: campaign.dailyCostEur,
+    activatedAt: campaign.activatedAt,
+    endedAt: campaign.endedAt,
+    daysActive,
+    soldAfterActivation,
+    daysToSale,
+  };
+}
+
+function summarizeGroup(items: CampaignPerformanceItem[]) {
+  const active = items.filter((i) => i.status === "active");
+  const completed = items.filter((i) => i.status === "cancelled" || i.status === "stopped");
+  const sold = items.filter((i) => i.soldAfterActivation);
+  const denominator = active.length + completed.length;
+  const daysToSaleValues = sold
+    .map((i) => i.daysToSale)
+    .filter((d): d is number => d !== null);
+
+  return {
+    activeCampaigns: active.length,
+    activeDailySpendEur: active.reduce((sum, i) => sum + (i.dailyCostEur ?? 0), 0),
+    completedCampaigns: completed.length,
+    soldAfterActivation: sold.length,
+    saleRateDenominator: denominator,
+    observedSaleRatePct: saleRate(sold.length, denominator),
+    averageDaysToSale: average(daysToSaleValues),
+  };
+}
+
+export function buildPerformanceOverview(
+  db: MockDb,
+  now: Date = new Date(),
+): PerformanceOverview {
+  const items = db.campaigns
+    .map((c) => buildCampaignItem(c, db, now))
+    .filter((item): item is CampaignPerformanceItem => item !== null)
+    .sort((a, b) => (b.activatedAt ?? "").localeCompare(a.activatedAt ?? ""));
+
+  const groupStats = summarizeGroup(items);
+
+  const byDealership: DealershipPerformanceRow[] = db.dealerships.map((d) => {
+    const local = items.filter((i) => i.dealershipId === d.id);
+    const stats = summarizeGroup(local);
+    return {
+      dealershipId: d.id,
+      dealershipName: d.name,
+      activeCampaigns: stats.activeCampaigns,
+      activeDailySpendEur: stats.activeDailySpendEur,
+      completedCampaigns: stats.completedCampaigns,
+      soldAfterActivation: stats.soldAfterActivation,
+      observedSaleRatePct: stats.observedSaleRatePct,
+      averageDaysToSale: stats.averageDaysToSale,
+    };
+  });
+
+  const byChannel: ChannelPerformanceRow[] = AGEING_RULES.filter(
+    (r) => r.action !== "standard_monitoring",
+  ).map((rule) => {
+    const channelItems = items.filter((i) => i.type === rule.action);
+    const stats = summarizeGroup(channelItems);
+    return {
+      channel: rule.channel,
+      actionLabel: rule.actionLabel,
+      statedDailyCostEur: rule.dailyCostEur,
+      totalCampaigns: channelItems.length,
+      activeCampaigns: stats.activeCampaigns,
+      failedActivations: channelItems.filter((i) => i.status === "activation_failed").length,
+      completedCampaigns: stats.completedCampaigns,
+      soldAfterActivation: stats.soldAfterActivation,
+      observedSaleRatePct: stats.observedSaleRatePct,
+      averageDaysToSale: stats.averageDaysToSale,
+    };
+  });
+
+  return {
+    generatedAt: now.toISOString(),
+    summary: {
+      totalCampaigns: items.length,
+      activeCampaigns: groupStats.activeCampaigns,
+      activeDailySpendEur: groupStats.activeDailySpendEur,
+      completedCampaigns: groupStats.completedCampaigns,
+      soldAfterActivation: groupStats.soldAfterActivation,
+      observedSaleRatePct: groupStats.observedSaleRatePct,
+      saleRateDenominator: groupStats.saleRateDenominator,
+      averageDaysToSale: groupStats.averageDaysToSale,
+    },
+    byDealership,
+    byChannel,
+    campaigns: items,
+  };
+}
+
+export function getCampaignPerformanceDetailInDb(
+  db: MockDb,
+  campaignId: string,
+  now: Date = new Date(),
+): CampaignPerformanceDetail {
+  const campaign = db.campaigns.find((c) => c.id === campaignId);
+  if (!campaign) {
+    throw new MockApiError(`Campaign "${campaignId}" was not found.`, 404);
+  }
+  const item = buildCampaignItem(campaign, db, now);
+  if (!item) {
+    throw new MockApiError(`Vehicle for campaign "${campaignId}" was not found.`, 404);
+  }
+
+  const history = db.campaignHistory
+    .filter((h) => h.campaignId === campaign.id)
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+  return { item, history };
+}
+
+/** Mock handler for `GET /api/performance/campaigns`. */
+export function getPerformanceOverview(): Promise<PerformanceOverview> {
+  return mockResponse(buildPerformanceOverview(getDb(), new Date()));
+}
+
+/** Mock handler for `GET /api/campaigns/{id}/performance`. */
+export function getCampaignPerformanceDetail(
+  campaignId: string,
+): Promise<CampaignPerformanceDetail> {
+  return mockResponse(getCampaignPerformanceDetailInDb(getDb(), campaignId, new Date()));
+}
