@@ -4,17 +4,18 @@ import { getDaysInStock } from "@/lib/rules/ageing";
 
 import { createSeed } from "../seed/create-seed";
 import { buildDashboardOverview } from "./dashboard";
+import { markVehicleSoldInDb } from "./vehicles";
 
 const now = new Date(2026, 10, 29, 12);
 
 describe("seed data", () => {
   const seed = createSeed(now);
 
-  it("has 150 vehicles split evenly across 3 dealerships", () => {
+  it("has 150 vehicles distributed unevenly and deterministically across 3 dealerships", () => {
     expect(seed.vehicles).toHaveLength(150);
-    for (const d of seed.dealerships) {
-      expect(seed.vehicles.filter((v) => v.dealershipId === d.id)).toHaveLength(50);
-    }
+    expect(seed.vehicles.filter((v) => v.dealershipId === "hsr")).toHaveLength(58);
+    expect(seed.vehicles.filter((v) => v.dealershipId === "wfd")).toHaveLength(52);
+    expect(seed.vehicles.filter((v) => v.dealershipId === "inr")).toHaveLength(40);
   });
 
   it("is deterministic for the same date", () => {
@@ -73,20 +74,44 @@ describe("buildDashboardOverview", () => {
     expect(overview.ageing.find((b) => b.category === "120+")?.dailyCostEur).toBeNull();
   });
 
-  it("keeps campaign totals, daily spend, and dealership sums consistent when an active-campaign vehicle is sold", () => {
+  it("stops active campaigns and preserves audit history when a vehicle is sold", () => {
     const freshDb = createSeed(now);
     const activeCampaign = freshDb.campaigns.find((c) => c.status === "active");
     expect(activeCampaign).toBeDefined();
 
-    const targetVehicle = freshDb.vehicles.find((v) => v.id === activeCampaign!.vehicleId);
-    expect(targetVehicle).toBeDefined();
-    targetVehicle!.status = "sold";
+    const targetVehicle = freshDb.vehicles.find((v) => v.id === activeCampaign!.vehicleId)!;
+    const prevHistoryCount = freshDb.campaignHistory.filter(
+      (h) => h.campaignId === activeCampaign!.id,
+    ).length;
+
+    const result = markVehicleSoldInDb(freshDb, targetVehicle.id, now);
+    expect(result.vehicle.status).toBe("sold");
+    expect(result.stoppedCampaignIds).toEqual([activeCampaign!.id]);
+
+    expect(activeCampaign!.status).toBe("stopped");
+    expect(activeCampaign!.endedAt).toBe(now.toISOString());
+
+    const campaignAudit = freshDb.campaignHistory.filter(
+      (h) => h.campaignId === activeCampaign!.id,
+    );
+    expect(campaignAudit).toHaveLength(prevHistoryCount + 1);
+    expect(campaignAudit.map((h) => h.type)).toEqual([
+      "activation_requested",
+      "activated",
+      "stopped",
+    ]);
+
+    expect(
+      freshDb.inventoryHistory.some(
+        (h) => h.vehicleId === targetVehicle.id && h.type === "status_changed" && h.to === "sold",
+      ),
+    ).toBe(true);
 
     const after = buildDashboardOverview(freshDb, now);
     const dealershipCampaignSum = after.dealerships.reduce((acc, d) => acc + d.activeCampaigns, 0);
 
     expect(dealershipCampaignSum).toBe(after.totals.activeCampaigns);
-    expect(after.activeCampaigns.some((c) => c.vehicleId === targetVehicle!.id)).toBe(false);
+    expect(after.activeCampaigns.some((c) => c.vehicleId === targetVehicle.id)).toBe(false);
     expect(after.totals.activeCampaigns).toBe(overview.totals.activeCampaigns - 1);
     expect(after.totals.activeCampaignDailySpendEur).toBe(
       overview.totals.activeCampaignDailySpendEur - (activeCampaign!.dailyCostEur ?? 0),

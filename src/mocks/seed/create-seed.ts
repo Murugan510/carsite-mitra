@@ -23,6 +23,16 @@ const VEHICLE_COUNT = 150;
 const RNG_SEED = 20261129;
 
 /**
+ * Uneven but deterministic dealership distribution (sample data, sum = 150).
+ * Keeps boundary-age vehicles spread across all three locations.
+ */
+const DEALERSHIP_TARGET_COUNTS: Record<string, number> = {
+  hsr: 58,
+  wfd: 52,
+  inr: 40,
+};
+
+/**
  * Days-in-stock spread for demo purposes (sample data, not a business rule).
  * Ensures every ageing band is populated.
  */
@@ -70,6 +80,22 @@ export function createSeed(now: Date): SeedData {
   const inventoryHistory: InventoryHistoryRecord[] = [];
   const campaignHistory: CampaignHistoryRecord[] = [];
   const stockCounters = new Map<string, number>();
+  const dealershipSchedule: Dealership[] = [];
+  const remaining = new Map(
+    DEALERSHIPS.map((d) => [d.id, DEALERSHIP_TARGET_COUNTS[d.id] ?? 0]),
+  );
+  while (dealershipSchedule.length < VEHICLE_COUNT) {
+    let addedInRound = false;
+    for (const d of DEALERSHIPS) {
+      const left = remaining.get(d.id) ?? 0;
+      if (left > 0) {
+        dealershipSchedule.push(d);
+        remaining.set(d.id, left - 1);
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
+  }
   let failedCampaigns = 0;
 
   const pickDays = (index: number): number => {
@@ -83,7 +109,7 @@ export function createSeed(now: Date): SeedData {
   };
 
   for (let i = 0; i < VEHICLE_COUNT; i++) {
-    const dealership = DEALERSHIPS[i % DEALERSHIPS.length];
+    const dealership = dealershipSchedule[i];
     const entry = rng.pick(CATALOGUE);
     const days = pickDays(i);
     const added = daysAgo(now, days, 9);
