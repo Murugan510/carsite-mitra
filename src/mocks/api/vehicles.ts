@@ -18,7 +18,13 @@ function getLatestCampaignStatusByVehicle(db: MockDb): Map<string, CampaignStatu
   const latest = new Map<string, { status: CampaignStatus; createdAt: string }>();
   for (const c of db.campaigns) {
     const existing = latest.get(c.vehicleId);
-    if (!existing || c.createdAt > existing.createdAt) {
+    if (!existing) {
+      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
+      continue;
+    }
+    if (c.status === "active" && existing.status !== "active") {
+      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
+    } else if (existing.status !== "active" && c.createdAt >= existing.createdAt) {
       latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
     }
   }

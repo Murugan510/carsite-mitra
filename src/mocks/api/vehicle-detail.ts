@@ -291,6 +291,14 @@ export function cancelCampaignInDb(
     note: `Cancelled by ${getRoleLabel(input.role)}`,
   });
 
+  // Return linked recommendation to pending review so the vehicle can be re-evaluated.
+  const rec = db.recommendations.find(
+    (r) => r.vehicleId === campaign.vehicleId && r.campaignId === campaign.id,
+  );
+  if (rec && rec.status === "activated") {
+    rec.status = "pending";
+  }
+
   return getVehicleDetailInDb(db, campaign.vehicleId, now);
 }
 

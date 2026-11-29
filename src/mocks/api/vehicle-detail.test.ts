@@ -211,5 +211,7 @@ describe("vehicle-detail mock API", () => {
       now,
     );
     expect(afterCancel.campaigns[0].status).toBe("cancelled");
+    expect(afterCancel.recommendation?.status).toBe("pending");
+    expect(afterCancel.flagExplanation.flagged).toBe(true);
   });
 });

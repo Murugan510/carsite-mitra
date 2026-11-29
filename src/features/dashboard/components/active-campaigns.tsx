@@ -46,9 +46,12 @@ export function ActiveCampaigns({ items, total }: Props) {
             {items.map((c) => (
               <li key={c.campaignId} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
+                  <Link
+                    href={`/inventory/${c.vehicleId}`}
+                    className="block truncate text-sm font-medium hover:text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
                     {c.make} {c.model}
-                  </p>
+                  </Link>
                   <p className="text-xs text-muted-foreground">
                     {c.stockReference} · {c.dealershipName} · {formatDays(c.daysInStock)} in stock
                   </p>

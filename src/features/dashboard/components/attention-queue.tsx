@@ -71,9 +71,12 @@ export function AttentionQueue({ items, total }: Props) {
               {items.map((item) => (
                 <TableRow key={item.vehicleId}>
                   <TableCell>
-                    <div className="font-medium">
+                    <Link
+                      href={`/inventory/${item.vehicleId}`}
+                      className="font-medium hover:text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
                       {item.make} {item.model}
-                    </div>
+                    </Link>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       {item.stockReference}
                       {item.status === "reserved" && <Badge variant="secondary">Reserved</Badge>}

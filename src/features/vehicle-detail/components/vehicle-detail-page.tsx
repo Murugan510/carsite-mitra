@@ -55,12 +55,20 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     statusMutation.error ??
     null;
 
+  const resetMutationErrors = () => {
+    decideMutation.reset();
+    retryMutation.reset();
+    cancelMutation.reset();
+    statusMutation.reset();
+  };
+
   const handleDecide = (input: {
     decision: RecommendationDecision;
     note?: string;
     simulateFailure?: boolean;
   }) => {
     if (!data?.recommendation) return;
+    resetMutationErrors();
 
     let idempotencyKey: string | undefined;
     if (input.decision === "activate") {
@@ -87,6 +95,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   };
 
   const handleStatusChange = (status: VehicleStatus) => {
+    resetMutationErrors();
     statusMutation.mutate({ status, role });
   };
 
@@ -173,8 +182,14 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               history={data.campaignHistory}
               role={role}
               isMutating={isMutating}
-              onRetry={(campaignId) => retryMutation.mutate({ campaignId, role })}
-              onCancel={(campaignId) => cancelMutation.mutate({ campaignId, role })}
+              onRetry={(campaignId) => {
+                resetMutationErrors();
+                retryMutation.mutate({ campaignId, role });
+              }}
+              onCancel={(campaignId) => {
+                resetMutationErrors();
+                cancelMutation.mutate({ campaignId, role });
+              }}
             />
             <InventoryHistoryCard history={data.inventoryHistory} />
           </div>
