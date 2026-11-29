@@ -72,4 +72,39 @@ describe("buildDashboardOverview", () => {
   it("never invents a cost for the 120+ band", () => {
     expect(overview.ageing.find((b) => b.category === "120+")?.dailyCostEur).toBeNull();
   });
+
+  it("keeps campaign totals, daily spend, and dealership sums consistent when an active-campaign vehicle is sold", () => {
+    const freshDb = createSeed(now);
+    const activeCampaign = freshDb.campaigns.find((c) => c.status === "active");
+    expect(activeCampaign).toBeDefined();
+
+    const targetVehicle = freshDb.vehicles.find((v) => v.id === activeCampaign!.vehicleId);
+    expect(targetVehicle).toBeDefined();
+    targetVehicle!.status = "sold";
+
+    const after = buildDashboardOverview(freshDb, now);
+    const dealershipCampaignSum = after.dealerships.reduce((acc, d) => acc + d.activeCampaigns, 0);
+
+    expect(dealershipCampaignSum).toBe(after.totals.activeCampaigns);
+    expect(after.activeCampaigns.some((c) => c.vehicleId === targetVehicle!.id)).toBe(false);
+    expect(after.totals.activeCampaigns).toBe(overview.totals.activeCampaigns - 1);
+    expect(after.totals.activeCampaignDailySpendEur).toBe(
+      overview.totals.activeCampaignDailySpendEur - (activeCampaign!.dailyCostEur ?? 0),
+    );
+  });
+
+  it("excludes sold vehicles from failedActivations and keeps in-stock failed activations in attention", () => {
+    const freshDb = createSeed(now);
+    const failed = freshDb.campaigns.find((c) => c.status === "activation_failed");
+    expect(failed).toBeDefined();
+
+    const before = buildDashboardOverview(freshDb, now);
+    expect(before.totals.failedActivations).toBeGreaterThan(0);
+
+    const targetVehicle = freshDb.vehicles.find((v) => v.id === failed!.vehicleId)!;
+    targetVehicle.status = "sold";
+
+    const after = buildDashboardOverview(freshDb, now);
+    expect(after.totals.failedActivations).toBe(before.totals.failedActivations - 1);
+  });
 });

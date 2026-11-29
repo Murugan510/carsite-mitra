@@ -1,7 +1,15 @@
-import { Megaphone } from "lucide-react";
+import { ArrowRight, Megaphone } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { formatDailyCost, formatDate, formatDays, formatNumber } from "@/lib/format";
 import type { ActiveCampaignItem } from "@/types/dashboard";
 
@@ -20,6 +28,15 @@ export function ActiveCampaigns({ items, total }: Props) {
             ? `Latest ${items.length} of ${formatNumber(total)} active campaigns.`
             : "Campaigns currently running, most recent first."}
         </CardDescription>
+        <CardAction>
+          <Link
+            href="/campaigns"
+            className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            View campaigns
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </CardAction>
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (

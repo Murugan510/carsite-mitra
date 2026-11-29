@@ -34,9 +34,6 @@ const actionLabel = (action: RecommendedAction) =>
 /** Backend-side aggregation. Pure: same db + now → same result. */
 export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview {
   const dealershipName = new Map(db.dealerships.map((d) => [d.id, d.name]));
-  const activeCampaigns = db.campaigns.filter((c) => c.status === "active");
-  const vehiclesWithActiveCampaign = new Set(activeCampaigns.map((c) => c.vehicleId));
-
   const stock = db.vehicles
     .filter((v) => isInStock(v.status))
     .map((v) => {
@@ -46,20 +43,40 @@ export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview
         vehicle: v,
         daysInStock,
         rule,
-        needsAttention: requiresAttention({
-          status: v.status,
-          daysInStock,
-          hasActiveCampaign: vehiclesWithActiveCampaign.has(v.id),
-        }),
       };
     });
   const stockById = new Map(stock.map((s) => [s.vehicle.id, s]));
 
+  // Only campaigns on in-stock vehicles are included so group totals, dealership
+  // counts, daily spend and the active-campaigns list stay consistent even if a
+  // vehicle is sold while a campaign record is still marked active.
+  const activeCampaigns = db.campaigns.filter(
+    (c) => c.status === "active" && stockById.has(c.vehicleId),
+  );
+  const vehiclesWithActiveCampaign = new Set(activeCampaigns.map((c) => c.vehicleId));
+
+  const stockWithAttention = stock.map((s) => ({
+    ...s,
+    needsAttention: requiresAttention({
+      status: s.vehicle.status,
+      daysInStock: s.daysInStock,
+      hasActiveCampaign: vehiclesWithActiveCampaign.has(s.vehicle.id),
+    }),
+  }));
+
   const ageingCounts = emptyAgeing();
-  for (const s of stock) ageingCounts[s.rule.category]++;
+  for (const s of stockWithAttention) ageingCounts[s.rule.category]++;
+
+  const activeCampaignsByDealership = new Map<string, number>();
+  for (const c of activeCampaigns) {
+    const s = stockById.get(c.vehicleId);
+    if (!s) continue;
+    const dId = s.vehicle.dealershipId;
+    activeCampaignsByDealership.set(dId, (activeCampaignsByDealership.get(dId) ?? 0) + 1);
+  }
 
   const dealerships: DealershipSummary[] = db.dealerships.map((d) => {
-    const local = stock.filter((s) => s.vehicle.dealershipId === d.id);
+    const local = stockWithAttention.filter((s) => s.vehicle.dealershipId === d.id);
     const ageing = emptyAgeing();
     for (const s of local) ageing[s.rule.category]++;
     return {
@@ -68,12 +85,12 @@ export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview
       inStock: local.length,
       averageDaysInStock: average(local.map((s) => s.daysInStock)),
       requiringAttention: local.filter((s) => s.needsAttention).length,
-      activeCampaigns: local.filter((s) => vehiclesWithActiveCampaign.has(s.vehicle.id)).length,
+      activeCampaigns: activeCampaignsByDealership.get(d.id) ?? 0,
       ageing,
     };
   });
 
-  const attention = stock.filter((s) => s.needsAttention);
+  const attention = stockWithAttention.filter((s) => s.needsAttention);
   const attentionQueue: AttentionItem[] = attention
     .sort((a, b) => b.daysInStock - a.daysInStock)
     .slice(0, QUEUE_LIMIT)
@@ -122,7 +139,9 @@ export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview
       requiringAttention: attention.length,
       activeCampaigns: activeCampaigns.length,
       activeCampaignDailySpendEur: activeCampaigns.reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0),
-      failedActivations: db.campaigns.filter((c) => c.status === "activation_failed").length,
+      failedActivations: db.campaigns.filter(
+        (c) => c.status === "activation_failed" && stockById.has(c.vehicleId),
+      ).length,
     },
     ageing: AGEING_RULES.map((rule) => ({
       category: rule.category,

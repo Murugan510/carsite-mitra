@@ -1,8 +1,16 @@
-import { CheckCircle2 } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -31,6 +39,15 @@ export function AttentionQueue({ items, total }: Props) {
             ? `Oldest ${items.length} of ${formatNumber(total)} vehicles past a promotion threshold with no active campaign.`
             : "Vehicles past a promotion threshold with no active campaign, oldest first."}
         </CardDescription>
+        <CardAction>
+          <Link
+            href="/inventory"
+            className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            View inventory
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </CardAction>
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (
