@@ -128,3 +128,24 @@
     @apply font-sans;
   }
 }
+/* Ageing band colours (0–59, 60–89, 90–119, 120+), used for bars and indicators. */
+:root {
+  --ageing-1: oklch(0.62 0.13 155);
+  --ageing-2: oklch(0.75 0.15 80);
+  --ageing-3: oklch(0.66 0.18 50);
+  --ageing-4: oklch(0.58 0.21 27);
+}
+
+.dark {
+  --ageing-1: oklch(0.7 0.13 155);
+  --ageing-2: oklch(0.8 0.14 80);
+  --ageing-3: oklch(0.72 0.16 50);
+  --ageing-4: oklch(0.68 0.19 25);
+}
+
+@theme inline {
+  --color-ageing-1: var(--ageing-1);
+  --color-ageing-2: var(--ageing-2);
+  --color-ageing-3: var(--ageing-3);
+  --color-ageing-4: var(--ageing-4);
+}
