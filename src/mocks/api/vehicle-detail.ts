@@ -1,6 +1,11 @@
 import { delay, MockApiError, mockResponse } from "@/lib/mock-api";
 import { getAgeingRule, getDaysInStock } from "@/lib/rules/ageing";
-import { canRetryOrCancelCampaign, getRoleLabel, ROLE_PERMISSIONS } from "@/lib/rules/permissions";
+import {
+  canRetryOrCancelCampaign,
+  getRoleLabel,
+  isDealershipInScope,
+  ROLE_PERMISSIONS,
+} from "@/lib/rules/permissions";
 import { evaluateRecommendationDecision, explainVehicleFlag } from "@/lib/rules/recommendation";
 import type { Campaign, UserRole, VehicleStatus } from "@/types/domain";
 import type {
@@ -17,6 +22,7 @@ export function getVehicleDetailInDb(
   db: MockDb,
   vehicleId: string,
   now: Date = new Date(),
+  role: UserRole = "dealer_admin",
 ): VehicleDetail {
   const vehicle = db.vehicles.find((v) => v.id === vehicleId);
   if (!vehicle) {
@@ -28,6 +34,13 @@ export function getVehicleDetailInDb(
     name: vehicle.dealershipId,
     city: "Bengaluru",
   };
+
+  if (!isDealershipInScope(role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to vehicles at ${dealership.name}.`,
+      403,
+    );
+  }
 
   const daysInStock = getDaysInStock(vehicle.dateAdded, now);
   const rule = getAgeingRule(daysInStock);
@@ -73,6 +86,12 @@ export function decideRecommendationInDb(
   const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
   if (!vehicle) {
     throw new MockApiError(`Vehicle "${input.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(input.role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's vehicles.`,
+      403,
+    );
   }
 
   const recommendation = db.recommendations.find(
@@ -194,6 +213,13 @@ export function retryCampaignInDb(
   if (!campaign) {
     throw new MockApiError(`Campaign "${input.campaignId}" was not found.`, 404);
   }
+  const campaignVehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
+  if (campaignVehicle && !isDealershipInScope(input.role, campaignVehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's campaigns.`,
+      403,
+    );
+  }
   if (campaign.status !== "activation_failed") {
     throw new MockApiError("Only failed campaign activations can be retried.", 409);
   }
@@ -201,6 +227,12 @@ export function retryCampaignInDb(
   const vehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
   if (!vehicle) {
     throw new MockApiError(`Vehicle "${campaign.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(input.role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's campaigns.`,
+      403,
+    );
   }
   if (vehicle.status === "sold") {
     throw new MockApiError("Cannot retry campaign: the vehicle has been sold.", 409);
@@ -274,6 +306,13 @@ export function cancelCampaignInDb(
   if (!campaign) {
     throw new MockApiError(`Campaign "${input.campaignId}" was not found.`, 404);
   }
+  const campaignVehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
+  if (campaignVehicle && !isDealershipInScope(input.role, campaignVehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's campaigns.`,
+      403,
+    );
+  }
   if (campaign.status !== "active") {
     throw new MockApiError("Only active campaigns can be cancelled.", 409);
   }
@@ -318,6 +357,17 @@ export function updateDemoVehicleStatusInDb(
     );
   }
 
+  const targetVehicle = db.vehicles.find((v) => v.id === input.vehicleId);
+  if (!targetVehicle) {
+    throw new MockApiError(`Vehicle "${input.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(input.role, targetVehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's vehicles.`,
+      403,
+    );
+  }
+
   if (input.status === "sold") {
     markVehicleSoldInDb(db, input.vehicleId, now);
     return getVehicleDetailInDb(db, input.vehicleId, now);
@@ -326,6 +376,12 @@ export function updateDemoVehicleStatusInDb(
   const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
   if (!vehicle) {
     throw new MockApiError(`Vehicle "${input.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(input.role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's vehicles.`,
+      403,
+    );
   }
   if (vehicle.status === "sold") {
     throw new MockApiError("Sold vehicles cannot be reopened in this demo.", 409);
@@ -346,8 +402,11 @@ export function updateDemoVehicleStatusInDb(
   return getVehicleDetailInDb(db, vehicle.id, now);
 }
 
-export function getVehicleDetail(vehicleId: string): Promise<VehicleDetail> {
-  return mockResponse(getVehicleDetailInDb(getDb(), vehicleId, new Date()));
+export function getVehicleDetail(
+  vehicleId: string,
+  role: UserRole = "dealer_admin",
+): Promise<VehicleDetail> {
+  return mockResponse(getVehicleDetailInDb(getDb(), vehicleId, new Date(), role));
 }
 
 export async function decideRecommendation(

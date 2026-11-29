@@ -1,5 +1,7 @@
 import type { CampaignQueryParams } from "@/types/campaigns";
+import type { UserRole } from "@/types/domain";
 import type { InventoryQueryParams } from "@/types/inventory";
+import type { SalesHealthQueryParams } from "@/types/sales-health";
 
 /**
  * Centralised TanStack Query key factories so mutations can invalidate
@@ -7,7 +9,7 @@ import type { InventoryQueryParams } from "@/types/inventory";
  */
 export const dashboardKeys = {
   all: ["dashboard"] as const,
-  overview: () => [...dashboardKeys.all, "overview"] as const,
+  overview: (role: UserRole) => [...dashboardKeys.all, "overview", role] as const,
 };
 
 export const inventoryKeys = {
@@ -17,17 +19,25 @@ export const inventoryKeys = {
 
 export const vehicleDetailKeys = {
   all: ["vehicle-detail"] as const,
-  detail: (vehicleId: string) => [...vehicleDetailKeys.all, vehicleId] as const,
+  detail: (vehicleId: string, role: UserRole) =>
+    [...vehicleDetailKeys.all, vehicleId, role] as const,
 };
 
 export const campaignKeys = {
   all: ["campaigns"] as const,
   list: (params: CampaignQueryParams) => [...campaignKeys.all, "list", params] as const,
-  detail: (campaignId: string) => [...campaignKeys.all, "detail", campaignId] as const,
+  detail: (campaignId: string, role: UserRole) =>
+    [...campaignKeys.all, "detail", campaignId, role] as const,
 };
 
 export const performanceKeys = {
   all: ["performance"] as const,
-  overview: () => [...performanceKeys.all, "overview"] as const,
-  campaign: (campaignId: string) => [...performanceKeys.all, "campaign", campaignId] as const,
+  overview: (role: UserRole) => [...performanceKeys.all, "overview", role] as const,
+  campaign: (campaignId: string, role: UserRole) =>
+    [...performanceKeys.all, "campaign", campaignId, role] as const,
+};
+
+export const salesHealthKeys = {
+  all: ["sales-health"] as const,
+  list: (params: SalesHealthQueryParams) => [...salesHealthKeys.all, "list", params] as const,
 };

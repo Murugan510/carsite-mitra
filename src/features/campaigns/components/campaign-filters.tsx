@@ -67,7 +67,9 @@ export function CampaignFilters({
             onChange={(e) => onFilterChange({ dealershipId: e.target.value || undefined })}
             className={selectClassName}
           >
-            <option value="">All dealerships</option>
+            {(!facets || facets.dealerships.length > 1) && (
+              <option value="">All dealerships</option>
+            )}
             {facets?.dealerships.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}

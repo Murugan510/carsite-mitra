@@ -13,9 +13,14 @@ import {
 
 const now = new Date(2026, 10, 29, 12);
 
-function findPendingVehicle(db: ReturnType<typeof createSeed>, minDays = 60) {
+function findPendingVehicle(
+  db: ReturnType<typeof createSeed>,
+  minDays = 60,
+  dealershipId?: string,
+) {
   return db.vehicles.find((v) => {
     if (v.status !== "available") return false;
+    if (dealershipId && v.dealershipId !== dealershipId) return false;
     const rec = db.recommendations.find((r) => r.vehicleId === v.id && r.status === "pending");
     const hasFailed = db.campaigns.some((c) => c.vehicleId === v.id);
     if (!rec || hasFailed) return false;
@@ -94,7 +99,7 @@ describe("vehicle-detail mock API", () => {
 
   it("handles reject and defer decisions with notes", () => {
     const db = createSeed(now);
-    const vehicle = findPendingVehicle(db);
+    const vehicle = findPendingVehicle(db, 60, "hsr");
     const recId = getVehicleDetailInDb(db, vehicle.id, now).recommendation!.id;
 
     const deferred = decideRecommendationInDb(
@@ -128,7 +133,7 @@ describe("vehicle-detail mock API", () => {
 
   it("enforces permissions (403) and reserved/sold conflicts (409)", () => {
     const db = createSeed(now);
-    const vehicle = findPendingVehicle(db);
+    const vehicle = findPendingVehicle(db, 60, "hsr");
     const recId = getVehicleDetailInDb(db, vehicle.id, now).recommendation!.id;
 
     // Sales Manager cannot activate

@@ -75,3 +75,20 @@ export function canRetryOrCancelCampaign(role: UserRole): boolean {
 export function canRejectOrDeferRecommendation(role: UserRole): boolean {
   return ROLE_PERMISSIONS[role].rejectOrDeferRecommendation;
 }
+
+/**
+ * Proposed demo dealership scope (PROJECT_CONTEXT.md §1.4):
+ * - Dealer Admin: group-wide (`null` = all dealerships)
+ * - Sales Manager: assigned dealership only (`["hsr"]` = HSR Layout)
+ * - Marketing Manager: group-wide campaign-relevant scope (`null`)
+ */
+export const SALES_MANAGER_ASSIGNED_DEALERSHIPS: readonly string[] = ["hsr"];
+
+export function getAllowedDealershipIds(role: UserRole): readonly string[] | null {
+  return role === "sales_manager" ? SALES_MANAGER_ASSIGNED_DEALERSHIPS : null;
+}
+
+export function isDealershipInScope(role: UserRole, dealershipId: string): boolean {
+  const allowed = getAllowedDealershipIds(role);
+  return allowed === null || allowed.includes(dealershipId);
+}

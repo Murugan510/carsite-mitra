@@ -7,13 +7,14 @@ import {
   isInStock,
   requiresAttention,
 } from "@/lib/rules/ageing";
+import { isDealershipInScope } from "@/lib/rules/permissions";
 import type {
   ActiveCampaignItem,
   AttentionItem,
   DashboardOverview,
   DealershipSummary,
 } from "@/types/dashboard";
-import type { AgeingCategory, RecommendedAction } from "@/types/domain";
+import type { AgeingCategory, RecommendedAction, UserRole } from "@/types/domain";
 
 import { getDb, type MockDb } from "../db";
 
@@ -31,11 +32,16 @@ function emptyAgeing(): Record<AgeingCategory, number> {
 const actionLabel = (action: RecommendedAction) =>
   AGEING_RULES.find((r) => r.action === action)?.actionLabel ?? action;
 
-/** Backend-side aggregation. Pure: same db + now → same result. */
-export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview {
-  const dealershipName = new Map(db.dealerships.map((d) => [d.id, d.name]));
+/** Backend-side aggregation. Pure: same db + now + role → same result. */
+export function buildDashboardOverview(
+  db: MockDb,
+  now: Date,
+  role: UserRole = "dealer_admin",
+): DashboardOverview {
+  const scopedDealerships = db.dealerships.filter((d) => isDealershipInScope(role, d.id));
+  const dealershipName = new Map(scopedDealerships.map((d) => [d.id, d.name]));
   const stock = db.vehicles
-    .filter((v) => isInStock(v.status))
+    .filter((v) => isInStock(v.status) && isDealershipInScope(role, v.dealershipId))
     .map((v) => {
       const daysInStock = getDaysInStock(v.dateAdded, now);
       const rule = getAgeingRule(daysInStock);
@@ -75,7 +81,7 @@ export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview
     activeCampaignsByDealership.set(dId, (activeCampaignsByDealership.get(dId) ?? 0) + 1);
   }
 
-  const dealerships: DealershipSummary[] = db.dealerships.map((d) => {
+  const dealerships: DealershipSummary[] = scopedDealerships.map((d) => {
     const local = stockWithAttention.filter((s) => s.vehicle.dealershipId === d.id);
     const ageing = emptyAgeing();
     for (const s of local) ageing[s.rule.category]++;
@@ -157,6 +163,6 @@ export function buildDashboardOverview(db: MockDb, now: Date): DashboardOverview
 }
 
 /** Mock handler for `GET /api/dashboard/overview`. */
-export function getDashboardOverview(): Promise<DashboardOverview> {
-  return mockResponse(buildDashboardOverview(getDb(), new Date()));
+export function getDashboardOverview(role: UserRole = "dealer_admin"): Promise<DashboardOverview> {
+  return mockResponse(buildDashboardOverview(getDb(), new Date(), role));
 }

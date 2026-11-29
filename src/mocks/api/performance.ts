@@ -1,6 +1,7 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { AGEING_RULES, getDaysInStock, toIsoDate } from "@/lib/rules/ageing";
-import type { Campaign, CampaignType } from "@/types/domain";
+import { getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
+import type { Campaign, CampaignType, UserRole } from "@/types/domain";
 import type {
   CampaignPerformanceDetail,
   CampaignPerformanceItem,
@@ -99,15 +100,21 @@ function summarizeGroup(items: CampaignPerformanceItem[]) {
 export function buildPerformanceOverview(
   db: MockDb,
   now: Date = new Date(),
+  role: UserRole = "dealer_admin",
 ): PerformanceOverview {
   const items = db.campaigns
     .map((c) => buildCampaignItem(c, db, now))
-    .filter((item): item is CampaignPerformanceItem => item !== null)
+    .filter(
+      (item): item is CampaignPerformanceItem =>
+        item !== null && isDealershipInScope(role, item.dealershipId),
+    )
     .sort((a, b) => (b.activatedAt ?? "").localeCompare(a.activatedAt ?? ""));
 
   const groupStats = summarizeGroup(items);
 
-  const byDealership: DealershipPerformanceRow[] = db.dealerships.map((d) => {
+  const byDealership: DealershipPerformanceRow[] = db.dealerships
+    .filter((d) => isDealershipInScope(role, d.id))
+    .map((d) => {
     const local = items.filter((i) => i.dealershipId === d.id);
     const stats = summarizeGroup(local);
     return {
@@ -163,6 +170,7 @@ export function getCampaignPerformanceDetailInDb(
   db: MockDb,
   campaignId: string,
   now: Date = new Date(),
+  role: UserRole = "dealer_admin",
 ): CampaignPerformanceDetail {
   const campaign = db.campaigns.find((c) => c.id === campaignId);
   if (!campaign) {
@@ -171,6 +179,12 @@ export function getCampaignPerformanceDetailInDb(
   const item = buildCampaignItem(campaign, db, now);
   if (!item) {
     throw new MockApiError(`Vehicle for campaign "${campaignId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(role, item.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to campaigns at ${item.dealershipName}.`,
+      403,
+    );
   }
 
   const history = db.campaignHistory
@@ -181,13 +195,16 @@ export function getCampaignPerformanceDetailInDb(
 }
 
 /** Mock handler for `GET /api/performance/campaigns`. */
-export function getPerformanceOverview(): Promise<PerformanceOverview> {
-  return mockResponse(buildPerformanceOverview(getDb(), new Date()));
+export function getPerformanceOverview(
+  role: UserRole = "dealer_admin",
+): Promise<PerformanceOverview> {
+  return mockResponse(buildPerformanceOverview(getDb(), new Date(), role));
 }
 
 /** Mock handler for `GET /api/campaigns/{id}/performance`. */
 export function getCampaignPerformanceDetail(
   campaignId: string,
+  role: UserRole = "dealer_admin",
 ): Promise<CampaignPerformanceDetail> {
-  return mockResponse(getCampaignPerformanceDetailInDb(getDb(), campaignId, new Date()));
+  return mockResponse(getCampaignPerformanceDetailInDb(getDb(), campaignId, new Date(), role));
 }

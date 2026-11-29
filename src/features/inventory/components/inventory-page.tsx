@@ -8,6 +8,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
+import { useDemoRole } from "@/lib/demo-role";
+import { MockApiError } from "@/lib/mock-api";
+import { isDealershipInScope } from "@/lib/rules/permissions";
 import type { InventoryPageSize, InventoryQueryParams, InventorySortField } from "@/types/inventory";
 
 import { useInventoryQuery } from "../hooks/use-inventory-query";
@@ -25,13 +28,14 @@ import { InventoryTable } from "./inventory-table";
 const SEARCH_DEBOUNCE_MS = 250;
 
 export function InventoryPage() {
+  const { role } = useDemoRole();
   const router = useRouter();
   const pathname = usePathname();
   const rawSearchParams = useSearchParams();
 
   const params = useMemo(
-    () => parseInventorySearchParams(new URLSearchParams(rawSearchParams.toString())),
-    [rawSearchParams],
+    () => parseInventorySearchParams(new URLSearchParams(rawSearchParams.toString()), role),
+    [rawSearchParams, role],
   );
 
   const [searchInput, setSearchInput] = useState(params.search);
@@ -59,9 +63,17 @@ export function InventoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput, params]);
 
+  useEffect(() => {
+    if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+      updateUrl({ ...params, dealershipId: undefined, page: 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, params.dealershipId]);
+
   const { data, error, isPending, isFetching, refetch } = useInventoryQuery(params);
 
   const activeFilters = hasActiveInventoryFilters(params);
+  const isForbidden = error instanceof MockApiError && error.status === 403;
 
   const handleFilterChange = (
     patch: Partial<
@@ -140,6 +152,12 @@ export function InventoryPage() {
             </span>
             <InventorySkeleton />
           </>
+        ) : isForbidden ? (
+          <QueryErrorState
+            title="Dealership outside your role scope"
+            error={error}
+            onRetry={handleClearFilters}
+          />
         ) : error ? (
           <QueryErrorState
             title="Inventory is unavailable"

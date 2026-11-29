@@ -137,7 +137,11 @@ describe("buildDashboardOverview", () => {
   it("does not count rejected or deferred recommendations as failed campaigns", () => {
     const freshDb = createSeed(now);
     const before = buildDashboardOverview(freshDb, now);
-    const pendingRec = freshDb.recommendations.find((r) => r.status === "pending")!;
+    const pendingRec = freshDb.recommendations.find(
+      (r) =>
+        r.status === "pending" &&
+        freshDb.vehicles.find((v) => v.id === r.vehicleId)?.dealershipId === "hsr",
+    )!;
 
     decideRecommendationInDb(
       freshDb,

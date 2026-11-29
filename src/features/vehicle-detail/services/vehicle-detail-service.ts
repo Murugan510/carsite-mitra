@@ -13,8 +13,8 @@ import type {
   VehicleDetail,
 } from "@/types/vehicle-detail";
 
-export function getVehicleDetail(vehicleId: string): Promise<VehicleDetail> {
-  return mockGetVehicleDetail(vehicleId);
+export function getVehicleDetail(vehicleId: string, role: UserRole): Promise<VehicleDetail> {
+  return mockGetVehicleDetail(vehicleId, role);
 }
 
 export function decideRecommendation(input: DecideRecommendationInput): Promise<VehicleDetail> {

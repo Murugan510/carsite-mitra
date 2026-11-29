@@ -1,10 +1,12 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useDemoRole } from "@/lib/demo-role";
 import {
   campaignKeys,
   dashboardKeys,
   inventoryKeys,
   performanceKeys,
+  salesHealthKeys,
   vehicleDetailKeys,
 } from "@/lib/query-keys";
 import type { CampaignQueryParams } from "@/types/campaigns";
@@ -21,14 +23,19 @@ export function useCampaignsQuery(params: CampaignQueryParams) {
   return useQuery({
     queryKey: campaignKeys.list(params),
     queryFn: () => getCampaigns(params),
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) => {
+      const prevParams = previousQuery?.queryKey[2] as CampaignQueryParams | undefined;
+      return prevParams?.role === params.role ? previousData : undefined;
+    },
   });
 }
 
 export function useCampaignDetailQuery(campaignId: string | null) {
+  const { role } = useDemoRole();
+
   return useQuery({
-    queryKey: campaignKeys.detail(campaignId ?? ""),
-    queryFn: () => getCampaignDetail(campaignId!),
+    queryKey: campaignKeys.detail(campaignId ?? "", role),
+    queryFn: () => getCampaignDetail(campaignId!, role),
     enabled: campaignId !== null,
   });
 }
@@ -42,6 +49,7 @@ function useInvalidateCampaignRelated() {
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
+    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
   };
 
   return { onSuccess: invalidateAll, onError: invalidateAll };

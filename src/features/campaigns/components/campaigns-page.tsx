@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
 import { useDemoRole } from "@/lib/demo-role";
-import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
+import { MockApiError } from "@/lib/mock-api";
+import { canRetryOrCancelCampaign, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
 import type { CampaignPageSize, CampaignQueryParams, CampaignSortField } from "@/types/campaigns";
 
 import {
@@ -40,8 +41,8 @@ export function CampaignsPage() {
   const rawSearchParams = useSearchParams();
 
   const params = useMemo(
-    () => parseCampaignSearchParams(new URLSearchParams(rawSearchParams.toString())),
-    [rawSearchParams],
+    () => parseCampaignSearchParams(new URLSearchParams(rawSearchParams.toString()), role),
+    [rawSearchParams, role],
   );
 
   const [searchInput, setSearchInput] = useState(params.search);
@@ -70,6 +71,13 @@ export function CampaignsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput, params]);
 
+  useEffect(() => {
+    if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+      updateUrl({ ...params, dealershipId: undefined, page: 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, params.dealershipId]);
+
   const { data, error, isPending, isFetching, refetch } = useCampaignsQuery(params);
   const detailQuery = useCampaignDetailQuery(selectedCampaignId);
 
@@ -79,6 +87,7 @@ export function CampaignsPage() {
   const isMutating = retryMutation.isPending || cancelMutation.isPending;
   const mutationError = retryMutation.error ?? cancelMutation.error ?? null;
   const activeFilters = hasActiveCampaignFilters(params);
+  const isForbidden = error instanceof MockApiError && error.status === 403;
   const canManage = canRetryOrCancelCampaign(role);
 
   const handleFilterChange = (
@@ -131,6 +140,12 @@ export function CampaignsPage() {
           </span>
           <CampaignsSkeleton />
         </>
+      ) : isForbidden ? (
+        <QueryErrorState
+          title="Dealership outside your role scope"
+          error={error}
+          onRetry={handleClearFilters}
+        />
       ) : error ? (
         <QueryErrorState
           title="Campaigns are unavailable"

@@ -100,6 +100,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   };
 
   const isNotFound = error instanceof MockApiError && error.status === 404;
+  const isForbidden = error instanceof MockApiError && error.status === 403;
 
   const backLink = (
     <Link
@@ -131,10 +132,10 @@ export function VehicleDetailPage({ vehicleId }: Props) {
           </span>
           <VehicleDetailSkeleton />
         </>
-      ) : isNotFound ? (
+      ) : isNotFound || isForbidden ? (
         <EmptyState
           icon={CarFront}
-          title="Vehicle not found"
+          title={isForbidden ? "Vehicle outside your dealership scope" : "Vehicle not found"}
           description={error.message}
           action={
             <Link

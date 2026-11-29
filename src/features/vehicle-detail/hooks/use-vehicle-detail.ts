@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useDemoRole } from "@/lib/demo-role";
 import {
   campaignKeys,
   dashboardKeys,
   inventoryKeys,
   performanceKeys,
+  salesHealthKeys,
   vehicleDetailKeys,
 } from "@/lib/query-keys";
 import type { UserRole, VehicleStatus } from "@/types/domain";
@@ -24,30 +26,35 @@ import {
 } from "../services/vehicle-detail-service";
 
 export function useVehicleDetailQuery(vehicleId: string) {
+  const { role } = useDemoRole();
+
   return useQuery({
-    queryKey: vehicleDetailKeys.detail(vehicleId),
-    queryFn: () => getVehicleDetail(vehicleId),
+    queryKey: vehicleDetailKeys.detail(vehicleId, role),
+    queryFn: () => getVehicleDetail(vehicleId, role),
   });
 }
 
 function useInvalidateRelated(vehicleId: string) {
+  const { role } = useDemoRole();
   const queryClient = useQueryClient();
 
   const onSuccess = (updated: VehicleDetail) => {
-    queryClient.setQueryData(vehicleDetailKeys.detail(vehicleId), updated);
+    queryClient.setQueryData(vehicleDetailKeys.detail(vehicleId, role), updated);
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
+    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
   };
 
   const onError = () => {
     // Refetch on 409 conflicts or persisted 503 activation_failed state.
-    void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.detail(vehicleId) });
+    void queryClient.invalidateQueries({ queryKey: vehicleDetailKeys.all });
     void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     void queryClient.invalidateQueries({ queryKey: campaignKeys.all });
     void queryClient.invalidateQueries({ queryKey: performanceKeys.all });
+    void queryClient.invalidateQueries({ queryKey: salesHealthKeys.all });
   };
 
   return { onSuccess, onError };

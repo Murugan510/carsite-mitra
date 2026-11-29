@@ -4,6 +4,8 @@ import {
   canActivateCampaign,
   canRejectOrDeferRecommendation,
   canRetryOrCancelCampaign,
+  getAllowedDealershipIds,
+  isDealershipInScope,
 } from "./permissions";
 
 describe("role permissions", () => {
@@ -23,5 +25,15 @@ describe("role permissions", () => {
     expect(canActivateCampaign("marketing_manager")).toBe(true);
     expect(canRetryOrCancelCampaign("marketing_manager")).toBe(true);
     expect(canRejectOrDeferRecommendation("marketing_manager")).toBe(false);
+  });
+
+  it("enforces assigned dealership scope for Sales Manager and group scope for others", () => {
+    expect(getAllowedDealershipIds("dealer_admin")).toBeNull();
+    expect(getAllowedDealershipIds("marketing_manager")).toBeNull();
+    expect(getAllowedDealershipIds("sales_manager")).toEqual(["hsr"]);
+
+    expect(isDealershipInScope("sales_manager", "hsr")).toBe(true);
+    expect(isDealershipInScope("sales_manager", "wfd")).toBe(false);
+    expect(isDealershipInScope("dealer_admin", "wfd")).toBe(true);
   });
 });

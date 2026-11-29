@@ -4,6 +4,7 @@ import type {
   CampaignType,
   Dealership,
   IsoDateTime,
+  UserRole,
   VehicleStatus,
 } from "./domain";
 import type { PaginatedResponse, SortOrder } from "./inventory";
@@ -17,6 +18,7 @@ export type CampaignSortField =
   | "daysInStock";
 
 export type CampaignQueryParams = {
+  role?: UserRole;
   search: string;
   dealershipId?: string;
   status?: CampaignStatus;

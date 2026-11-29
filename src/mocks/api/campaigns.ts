@@ -1,12 +1,13 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { AGEING_RULES, getDaysInStock } from "@/lib/rules/ageing";
+import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
 import type {
   CampaignDetail,
   CampaignListItem,
   CampaignListResponse,
   CampaignQueryParams,
 } from "@/types/campaigns";
-import type { Campaign, CampaignType } from "@/types/domain";
+import type { Campaign, CampaignType, UserRole } from "@/types/domain";
 
 import { getDb, type MockDb } from "../db";
 
@@ -73,9 +74,25 @@ export function queryCampaignsInDb(
   params: CampaignQueryParams,
   now: Date = new Date(),
 ): CampaignListResponse {
+  const role = params.role ?? "dealer_admin";
+  if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to dealership "${params.dealershipId}".`,
+      403,
+    );
+  }
+
+  const allowedIds = getAllowedDealershipIds(role);
+  const scopedDealerships = allowedIds
+    ? db.dealerships.filter((d) => allowedIds.includes(d.id))
+    : [...db.dealerships];
+
   const allItems = db.campaigns
     .map((c) => toCampaignListItem(c, db, now))
-    .filter((item): item is CampaignListItem => item !== null);
+    .filter(
+      (item): item is CampaignListItem =>
+        item !== null && isDealershipInScope(role, item.dealershipId),
+    );
 
   const summary = {
     total: allItems.length,
@@ -125,7 +142,7 @@ export function queryCampaignsInDb(
     pageSize: params.limit,
     summary,
     facets: {
-      dealerships: [...db.dealerships],
+      dealerships: scopedDealerships,
       channels,
     },
   };
@@ -135,6 +152,7 @@ export function getCampaignDetailInDb(
   db: MockDb,
   campaignId: string,
   now: Date = new Date(),
+  role: UserRole = "dealer_admin",
 ): CampaignDetail {
   const campaign = db.campaigns.find((c) => c.id === campaignId);
   if (!campaign) {
@@ -143,6 +161,12 @@ export function getCampaignDetailInDb(
   const item = toCampaignListItem(campaign, db, now);
   if (!item) {
     throw new MockApiError(`Vehicle for campaign "${campaignId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(role, item.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to campaigns at ${item.dealershipName}.`,
+      403,
+    );
   }
 
   const history = db.campaignHistory
@@ -156,6 +180,9 @@ export function getCampaigns(params: CampaignQueryParams): Promise<CampaignListR
   return mockResponse(queryCampaignsInDb(getDb(), params, new Date()));
 }
 
-export function getCampaignDetail(campaignId: string): Promise<CampaignDetail> {
-  return mockResponse(getCampaignDetailInDb(getDb(), campaignId, new Date()));
+export function getCampaignDetail(
+  campaignId: string,
+  role: UserRole = "dealer_admin",
+): Promise<CampaignDetail> {
+  return mockResponse(getCampaignDetailInDb(getDb(), campaignId, new Date(), role));
 }

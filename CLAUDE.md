@@ -16,7 +16,7 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
 | Vehicle detail + recommendation workflow | done        |
 | Campaigns                                | done        |
 | Performance                              | done        |
-| Sales Health                             | not started |
+| Sales Health                             | done        |
 
 ## Development rules
 

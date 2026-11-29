@@ -1,4 +1,4 @@
-import type { AgeingCategory, VehicleStatus } from "@/types/domain";
+import type { AgeingCategory, UserRole, VehicleStatus } from "@/types/domain";
 import type {
   InventoryPageSize,
   InventoryQueryParams,
@@ -39,7 +39,10 @@ function isOneOf<T extends string>(value: string | null, allowed: readonly T[]):
  * Parse and validate URL search params for the Inventory module.
  * Invalid or unknown values fall back to safe defaults.
  */
-export function parseInventorySearchParams(searchParams: URLSearchParams): InventoryQueryParams {
+export function parseInventorySearchParams(
+  searchParams: URLSearchParams,
+  role?: UserRole,
+): InventoryQueryParams {
   const search = (searchParams.get("search") ?? "").trim();
   const dealershipId = searchParams.get("dealershipId")?.trim() || undefined;
   const make = searchParams.get("make")?.trim() || undefined;
@@ -69,6 +72,7 @@ export function parseInventorySearchParams(searchParams: URLSearchParams): Inven
     : DEFAULT_INVENTORY_PARAMS.limit;
 
   return {
+    ...(role ? { role } : {}),
     search,
     dealershipId,
     status,

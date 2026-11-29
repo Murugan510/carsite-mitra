@@ -4,6 +4,7 @@ import type {
   Dealership,
   IsoDate,
   RecommendedAction,
+  UserRole,
   VehicleCategory,
   VehicleStatus,
 } from "./domain";
@@ -27,6 +28,7 @@ export type InventorySortField =
 export type SortOrder = "asc" | "desc";
 
 export type InventoryQueryParams = {
+  role?: UserRole;
   search: string;
   dealershipId?: string;
   status?: VehicleStatus;

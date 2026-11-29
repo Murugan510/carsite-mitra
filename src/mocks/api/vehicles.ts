@@ -1,5 +1,6 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { getAgeingRule, getDaysInStock, requiresAttention } from "@/lib/rules/ageing";
+import { getAllowedDealershipIds, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
 import type { CampaignStatus, Vehicle } from "@/types/domain";
 import type {
   InventoryQueryParams,
@@ -65,13 +66,27 @@ export function queryVehiclesInDb(
   params: InventoryQueryParams,
   now: Date = new Date(),
 ): VehicleListResponse {
+  const role = params.role ?? "dealer_admin";
+  if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to dealership "${params.dealershipId}".`,
+      403,
+    );
+  }
+
+  const allowedIds = getAllowedDealershipIds(role);
+  const scopedDealerships = allowedIds
+    ? db.dealerships.filter((d) => allowedIds.includes(d.id))
+    : [...db.dealerships];
   const dealershipName = new Map(db.dealerships.map((d) => [d.id, d.name]));
   const activeVehicleIds = new Set(
     db.campaigns.filter((c) => c.status === "active").map((c) => c.vehicleId),
   );
   const campaignStatusByVehicle = getLatestCampaignStatusByVehicle(db);
 
-  const enriched: VehicleListItem[] = db.vehicles.map((v) => {
+  const scopedVehicles = db.vehicles.filter((v) => isDealershipInScope(role, v.dealershipId));
+
+  const enriched: VehicleListItem[] = scopedVehicles.map((v) => {
     const daysInStock = getDaysInStock(v.dateAdded, now);
     const rule = getAgeingRule(daysInStock);
     const hasActiveCampaign = activeVehicleIds.has(v.id);
@@ -129,7 +144,7 @@ export function queryVehiclesInDb(
   const start = (safePage - 1) * params.limit;
   const items = sorted.slice(start, start + params.limit);
 
-  const makes = Array.from(new Set(db.vehicles.map((v) => v.make))).sort((a, b) =>
+  const makes = Array.from(new Set(scopedVehicles.map((v) => v.make))).sort((a, b) =>
     a.localeCompare(b),
   );
 
@@ -139,7 +154,7 @@ export function queryVehiclesInDb(
     page: safePage,
     pageSize: params.limit,
     facets: {
-      dealerships: [...db.dealerships],
+      dealerships: scopedDealerships,
       makes,
     },
   };

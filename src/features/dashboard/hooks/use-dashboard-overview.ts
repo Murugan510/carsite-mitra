@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { useDemoRole } from "@/lib/demo-role";
+import { dashboardKeys } from "@/lib/query-keys";
+
 import { getDashboardOverview } from "../services/dashboard-service";
 
-export const dashboardKeys = {
-  all: ["dashboard"] as const,
-  overview: () => [...dashboardKeys.all, "overview"] as const,
-};
-
 export function useDashboardOverview() {
+  const { role } = useDemoRole();
+
   return useQuery({
-    queryKey: dashboardKeys.overview(),
-    queryFn: getDashboardOverview,
+    queryKey: dashboardKeys.overview(role),
+    queryFn: () => getDashboardOverview(role),
   });
 }

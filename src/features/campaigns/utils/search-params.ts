@@ -1,5 +1,5 @@
 import type { CampaignPageSize, CampaignQueryParams, CampaignSortField } from "@/types/campaigns";
-import type { CampaignStatus } from "@/types/domain";
+import type { CampaignStatus, UserRole } from "@/types/domain";
 import type { SortOrder } from "@/types/inventory";
 
 export const CAMPAIGN_PAGE_SIZES: readonly CampaignPageSize[] = [10, 20, 50];
@@ -33,7 +33,10 @@ function isOneOf<T extends string>(value: string | null, allowed: readonly T[]):
   return value !== null && (allowed as readonly string[]).includes(value);
 }
 
-export function parseCampaignSearchParams(searchParams: URLSearchParams): CampaignQueryParams {
+export function parseCampaignSearchParams(
+  searchParams: URLSearchParams,
+  role?: UserRole,
+): CampaignQueryParams {
   const search = (searchParams.get("search") ?? "").trim();
   const dealershipId = searchParams.get("dealershipId")?.trim() || undefined;
   const channel = searchParams.get("channel")?.trim() || undefined;
@@ -60,6 +63,7 @@ export function parseCampaignSearchParams(searchParams: URLSearchParams): Campai
     : DEFAULT_CAMPAIGN_PARAMS.limit;
 
   return {
+    ...(role ? { role } : {}),
     search,
     dealershipId,
     status,
