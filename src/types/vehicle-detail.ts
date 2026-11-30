@@ -7,7 +7,9 @@ import type {
   CampaignType,
   Dealership,
   InventoryHistoryRecord,
+  MarketingReviewRequest,
   Recommendation,
+  ReviewRequestUrgency,
   RecommendationDecision,
   UserRole,
   Vehicle,
@@ -24,6 +26,30 @@ export type VehicleDetail = {
   campaigns: Campaign[];
   inventoryHistory: InventoryHistoryRecord[];
   campaignHistory: CampaignHistoryRecord[];
+  /** Sales → Marketing review requests for this vehicle, newest first. */
+  reviewRequests: MarketingReviewRequest[];
+};
+
+/** `POST /api/vehicles/{id}/review-requests`: Sales asks Marketing to review the vehicle. */
+export type RequestMarketingReviewInput = {
+  vehicleId: string;
+  role: UserRole;
+  reason: string;
+  salesContext?: string;
+  urgency: ReviewRequestUrgency;
+};
+
+/** `POST /api/review-requests/{id}/decline` (Marketing, reason required). */
+export type DeclineReviewRequestInput = {
+  requestId: string;
+  role: UserRole;
+  reason: string;
+};
+
+/** `POST /api/review-requests/{id}/withdraw` (the requesting side). */
+export type WithdrawReviewRequestInput = {
+  requestId: string;
+  role: UserRole;
 };
 
 export type DecideRecommendationInput = {

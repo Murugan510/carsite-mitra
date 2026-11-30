@@ -106,6 +106,7 @@ All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation e
 | Vehicle ages into the next band during a campaign | *Upgrade to TikTok* (or *escalated*) in Stock and on the vehicle page: the old campaign ends as **Upgraded**, the new one starts today (demo assumption) |
 | Change a budget | **Edit budget** on any active campaign; the brief's €50/€100 are defaults. The change is in history and spend uses each day's budget (demo assumption) |
 | Urgent case | On the vehicle page, pick a higher tier than the age band recommends (TikTok, or Social media + TikTok) with a reason, at activation or via **Upgrade early** (demo assumption) |
+| Sales needs Marketing's help | As Sales Manager, **Request marketing review** on the vehicle page (reason, context, urgency). As Marketing Manager the car is at the top of *Ready to promote*; activating approves the request, **Decline** records a reason (demo assumption) |
 | No permission | Switch to Sales Manager and try to activate: action disabled with a reason, and the mock API returns 403 |
 
 A good demo vehicle is `veh-002` (WFD-001): exactly **60 days**, available and never promoted. The first six seeded vehicles sit on the boundaries 59, 60, 89, 90, 119 and 120 days.
@@ -116,11 +117,12 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 
 ## Testing
 
-`npm test` runs **152 Vitest tests in 19 files** covering:
+`npm test` runs **164 Vitest tests in 21 files** covering:
 
 - Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
 - Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer
 - Mock API: full-dataset filter/sort/paginate, Stock views (at risk / ready, 59/60 boundary, reject removes from Ready), dealership scoping, module access (403), sold-stops-campaign, retry/cancel, append-only history, dashboard totals reconciling with dealership and stock-list totals
+- Marketing review requests (eligibility, approve by activation or retry, decline, withdraw, auto-withdraw, Ready ordering)
 - Campaign tiers (urgent choice with a reason), editable budgets with per-day spend, upgrades (band-driven and early, idempotent replay), retry re-banding and retry block rules
 - URL param parsing with invalid-value fallbacks, role-aware query keys, cache invalidation, and the query retry policy (no retries on 4xx)
 

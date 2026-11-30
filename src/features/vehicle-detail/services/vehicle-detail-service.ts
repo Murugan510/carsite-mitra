@@ -4,13 +4,19 @@ import {
   getVehicleDetail as mockGetVehicleDetail,
   retryCampaign as mockRetryCampaign,
   updateCampaignBudget as mockUpdateCampaignBudget,
+  declineReviewRequest as mockDeclineReviewRequest,
+  requestMarketingReview as mockRequestMarketingReview,
   updateDemoVehicleStatus as mockUpdateDemoVehicleStatus,
   upgradeCampaign as mockUpgradeCampaign,
+  withdrawReviewRequest as mockWithdrawReviewRequest,
 } from "@/mocks/api/vehicle-detail";
 import type { UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
+  DeclineReviewRequestInput,
+  RequestMarketingReviewInput,
+  WithdrawReviewRequestInput,
   RetryCampaignInput,
   UpdateCampaignBudgetInput,
   UpgradeCampaignInput,
@@ -49,4 +55,19 @@ export function updateCampaignBudget(input: UpdateCampaignBudgetInput): Promise<
 /** `POST /api/campaigns/{id}/upgrade`: replace an active campaign with a higher tier in one step. */
 export function upgradeCampaign(input: UpgradeCampaignInput): Promise<VehicleDetail> {
   return mockUpgradeCampaign(input);
+}
+
+/** `POST /api/vehicles/{id}/review-requests`: Sales asks Marketing to review the vehicle. */
+export function requestMarketingReview(input: RequestMarketingReviewInput): Promise<VehicleDetail> {
+  return mockRequestMarketingReview(input);
+}
+
+/** `POST /api/review-requests/{id}/decline` */
+export function declineReviewRequest(input: DeclineReviewRequestInput): Promise<VehicleDetail> {
+  return mockDeclineReviewRequest(input);
+}
+
+/** `POST /api/review-requests/{id}/withdraw` */
+export function withdrawReviewRequest(input: WithdrawReviewRequestInput): Promise<VehicleDetail> {
+  return mockWithdrawReviewRequest(input);
 }

@@ -171,7 +171,7 @@ function NextActionCell({ item }: { item: VehicleListItem }) {
       >
         <ArrowUpCircle className="size-3.5 text-primary" aria-hidden />
         <span className="font-medium text-primary">{next.label}</span>
-        <span className="text-xs text-muted-foreground">· {next.cost}</span>
+        {next.cost && <span className="text-xs text-muted-foreground">· {next.cost}</span>}
       </span>
     );
   }
@@ -187,14 +187,14 @@ function NextActionCell({ item }: { item: VehicleListItem }) {
       >
         <TriangleAlert className="size-3.5 text-ageing-4" aria-hidden />
         <span className="font-medium text-ageing-4">{next.label}</span>
-        <span className="text-xs text-muted-foreground">· {next.cost}</span>
+        {next.cost && <span className="text-xs text-muted-foreground">· {next.cost}</span>}
       </span>
     );
   }
   return (
     <span className="text-sm">
       {next.label}
-      <span className="text-xs text-muted-foreground tabular-nums"> · {next.cost}</span>
+      {next.cost && <span className="text-xs text-muted-foreground tabular-nums"> · {next.cost}</span>}
     </span>
   );
 }
@@ -272,17 +272,6 @@ function RowActionButtons({ item, actions }: { item: VehicleListItem; actions: S
   );
 }
 
-function InspectLink({ id }: { id: string }) {
-  return (
-    <Link
-      href={`/inventory/${id}`}
-      className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      Inspect
-    </Link>
-  );
-}
-
 /** Compact card list for widths where the full table would need horizontal scrolling. */
 function InventoryCardList({ items, actions }: Pick<Props, "items" | "actions">) {
   return (
@@ -316,7 +305,6 @@ function InventoryCardList({ items, actions }: Pick<Props, "items" | "actions">)
           {actions && (
             <div className="flex items-center gap-2 pt-1">
               <RowActionButtons item={item} actions={actions} />
-              <InspectLink id={item.id} />
             </div>
           )}
         </li>
@@ -346,9 +334,11 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
               <SortableHeader label="Days in stock" field="daysInStock" activeField={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} align="right" />
               <TableHead scope="col">Status</TableHead>
               <TableHead scope="col">Next action</TableHead>
-              <TableHead scope="col" className="text-right">
-                {actions ? "Actions" : <span className="sr-only">Actions</span>}
-              </TableHead>
+              {actions && (
+                <TableHead scope="col" className="text-right">
+                  Actions
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -359,9 +349,12 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
                   <div className="text-muted-foreground">{item.registration}</div>
                 </TableCell>
                 <TableCell>
-                  <div className="font-medium">
+                  <Link
+                    href={`/inventory/${item.id}`}
+                    className="font-medium text-foreground hover:text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
                     {item.make} {item.model}
-                  </div>
+                  </Link>
                   <div className="text-xs text-muted-foreground">
                     {item.manufacturingYear ?? "Year unavailable"} · {item.category}
                   </div>
@@ -383,12 +376,13 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
                 <TableCell>
                   <NextActionCell item={item} />
                 </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    {actions && <RowActionButtons item={item} actions={actions} />}
-                    <InspectLink id={item.id} />
-                  </div>
-                </TableCell>
+                {actions && (
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <RowActionButtons item={item} actions={actions} />
+                    </div>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

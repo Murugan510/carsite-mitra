@@ -29,17 +29,32 @@ import {
   hasPendingFailedActivation,
   retryRequiresBudget,
 } from "@/lib/rules/recommendation";
+import {
+  DECLINE_REASON_MIN_LENGTH,
+  evaluateDeclineRequest,
+  evaluateReviewRequest,
+  evaluateWithdrawRequest,
+  findOpenReviewRequest,
+  isValidDeclineReason,
+  isValidReviewReason,
+  REVIEW_REASON_MIN_LENGTH,
+  REVIEW_URGENCIES,
+} from "@/lib/rules/review-request";
 import type { Campaign, CampaignType, UserRole, Vehicle, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
+  DeclineReviewRequestInput,
+  RequestMarketingReviewInput,
   RetryCampaignInput,
   UpdateCampaignBudgetInput,
   UpgradeCampaignInput,
   VehicleDetail,
+  WithdrawReviewRequestInput,
 } from "@/types/vehicle-detail";
 
 import { getDaysInStockEnd, getDb, getSoldAtByVehicle, type MockDb } from "../db";
+import { closeOpenReviewRequest } from "./review-request-lifecycle";
 import { markVehicleSoldInDb } from "./vehicles";
 
 export function getVehicleDetailInDb(
@@ -93,6 +108,10 @@ export function getVehicleDetailInDb(
     .filter((h) => h.vehicleId === vehicle.id)
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 
+  const reviewRequests = db.reviewRequests
+    .filter((r) => r.vehicleId === vehicle.id)
+    .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+
   return {
     vehicle,
     dealership,
@@ -110,6 +129,7 @@ export function getVehicleDetailInDb(
     campaigns,
     inventoryHistory,
     campaignHistory,
+    reviewRequests,
   };
 }
 
@@ -299,11 +319,33 @@ export function decideRecommendationInDb(
     recommendation.decidedByRole = input.role;
     recommendation.decisionNote = input.note?.trim() || null;
     recommendation.campaignId = campaignId;
+    // Activation is the approval of an open Sales → Marketing review request.
+    closeOpenReviewRequest(
+      db,
+      {
+        vehicleId: vehicle.id,
+        status: "approved",
+        role: input.role,
+        note: `Approved: ${campaignId.toUpperCase()} activated by ${getRoleLabel(input.role)}`,
+        campaignId,
+      },
+      now,
+    );
   } else {
     recommendation.status = input.decision === "reject" ? "rejected" : "deferred";
     recommendation.decidedAt = nowIso;
     recommendation.decidedByRole = input.role;
     recommendation.decisionNote = input.note?.trim() || null;
+    closeOpenReviewRequest(
+      db,
+      {
+        vehicleId: vehicle.id,
+        status: "withdrawn",
+        role: input.role,
+        note: `Recommendation ${recommendation.status} by ${getRoleLabel(input.role)}`,
+      },
+      now,
+    );
   }
 
   return getVehicleDetailInDb(db, input.vehicleId, now);
@@ -421,6 +463,17 @@ export function retryCampaignInDb(
     rec.decidedByRole = input.role;
     rec.campaignId = campaign.id;
   }
+  closeOpenReviewRequest(
+    db,
+    {
+      vehicleId: vehicle.id,
+      status: "approved",
+      role: input.role,
+      note: `Approved: ${campaign.id.toUpperCase()} activated on retry by ${getRoleLabel(input.role)}`,
+      campaignId: campaign.id,
+    },
+    now,
+  );
 
   return getVehicleDetailInDb(db, vehicle.id, now);
 }
@@ -733,6 +786,137 @@ export function updateDemoVehicleStatusInDb(
   return getVehicleDetailInDb(db, vehicle.id, now);
 }
 
+/**
+ * Sales → Marketing handoff: ask Marketing to review this vehicle's recommendation.
+ * Eligibility is the shared `evaluateReviewRequest` rule; one open request per vehicle.
+ */
+export function requestMarketingReviewInDb(
+  db: MockDb,
+  input: RequestMarketingReviewInput,
+  now: Date = new Date(),
+): VehicleDetail {
+  const vehicle = db.vehicles.find((v) => v.id === input.vehicleId);
+  if (!vehicle) {
+    throw new MockApiError(`Vehicle "${input.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(input.role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(input.role)} does not have access to this dealership's vehicles.`,
+      403,
+    );
+  }
+  const recommendation = db.recommendations.find((r) => r.vehicleId === vehicle.id) ?? null;
+  const vehicleCampaigns = db.campaigns.filter((c) => c.vehicleId === vehicle.id);
+  const check = evaluateReviewRequest({
+    role: input.role,
+    vehicleStatus: vehicle.status,
+    daysInStock: getDaysInStock(vehicle.dateAdded, now),
+    hasActiveCampaign: vehicleCampaigns.some((c) => c.status === "active"),
+    hasFailedActivation: hasPendingFailedActivation(recommendation, vehicleCampaigns),
+    recommendationStatus: recommendation?.status ?? null,
+    hasOpenRequest: findOpenReviewRequest(db.reviewRequests, vehicle.id) !== null,
+  });
+  if (!check.allowed) throw new MockApiError(check.reason, check.status);
+  if (!isValidReviewReason(input.reason)) {
+    throw new MockApiError(
+      `Give a reason for the review (at least ${REVIEW_REASON_MIN_LENGTH} characters).`,
+      400,
+    );
+  }
+  if (!REVIEW_URGENCIES.includes(input.urgency)) {
+    throw new MockApiError("Urgency must be normal or high.", 400);
+  }
+
+  const nowIso = now.toISOString();
+  const id = `mrr-${String(db.reviewRequests.length + 1).padStart(3, "0")}`;
+  const reason = input.reason.trim();
+  db.reviewRequests.push({
+    id,
+    vehicleId: vehicle.id,
+    recommendationId: recommendation!.id,
+    status: "open",
+    urgency: input.urgency,
+    reason,
+    salesContext: input.salesContext?.trim() || null,
+    requestedByRole: input.role,
+    requestedAt: nowIso,
+    closedAt: null,
+    closedByRole: null,
+    closeNote: null,
+    campaignId: null,
+  });
+  db.reviewRequestHistory.push({
+    id: `rh-${id}-${db.reviewRequestHistory.length + 1}`,
+    requestId: id,
+    vehicleId: vehicle.id,
+    occurredAt: nowIso,
+    type: "requested",
+    role: input.role,
+    note: reason,
+  });
+  return getVehicleDetailInDb(db, vehicle.id, now);
+}
+
+function getScopedRequest(db: MockDb, requestId: string, role: UserRole) {
+  const request = db.reviewRequests.find((r) => r.id === requestId);
+  if (!request) {
+    throw new MockApiError(`Review request "${requestId}" was not found.`, 404);
+  }
+  const vehicle = db.vehicles.find((v) => v.id === request.vehicleId);
+  if (!vehicle || !isDealershipInScope(role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to this dealership's vehicles.`,
+      403,
+    );
+  }
+  return request;
+}
+
+/** Marketing declines a review request with a reason. The recommendation stays pending. */
+export function declineReviewRequestInDb(
+  db: MockDb,
+  input: DeclineReviewRequestInput,
+  now: Date = new Date(),
+): VehicleDetail {
+  const request = getScopedRequest(db, input.requestId, input.role);
+  const check = evaluateDeclineRequest({ role: input.role, requestStatus: request.status });
+  if (!check.allowed) throw new MockApiError(check.reason, check.status);
+  if (!isValidDeclineReason(input.reason)) {
+    throw new MockApiError(
+      `Give a reason for declining (at least ${DECLINE_REASON_MIN_LENGTH} characters).`,
+      400,
+    );
+  }
+  closeOpenReviewRequest(
+    db,
+    { vehicleId: request.vehicleId, status: "declined", role: input.role, note: input.reason.trim() },
+    now,
+  );
+  return getVehicleDetailInDb(db, request.vehicleId, now);
+}
+
+/** The requesting side withdraws an open request (no longer needed). */
+export function withdrawReviewRequestInDb(
+  db: MockDb,
+  input: WithdrawReviewRequestInput,
+  now: Date = new Date(),
+): VehicleDetail {
+  const request = getScopedRequest(db, input.requestId, input.role);
+  const check = evaluateWithdrawRequest({ role: input.role, requestStatus: request.status });
+  if (!check.allowed) throw new MockApiError(check.reason, check.status);
+  closeOpenReviewRequest(
+    db,
+    {
+      vehicleId: request.vehicleId,
+      status: "withdrawn",
+      role: input.role,
+      note: `Withdrawn by ${getRoleLabel(input.role)}`,
+    },
+    now,
+  );
+  return getVehicleDetailInDb(db, request.vehicleId, now);
+}
+
 export function getVehicleDetail(
   vehicleId: string,
   role: UserRole = "dealer_admin",
@@ -776,4 +960,25 @@ export async function updateDemoVehicleStatus(input: {
 }): Promise<VehicleDetail> {
   await delay();
   return structuredClone(updateDemoVehicleStatusInDb(getDb(), input, new Date()));
+}
+
+export async function requestMarketingReview(
+  input: RequestMarketingReviewInput,
+): Promise<VehicleDetail> {
+  await delay();
+  return structuredClone(requestMarketingReviewInDb(getDb(), input, new Date()));
+}
+
+export async function declineReviewRequest(
+  input: DeclineReviewRequestInput,
+): Promise<VehicleDetail> {
+  await delay();
+  return structuredClone(declineReviewRequestInDb(getDb(), input, new Date()));
+}
+
+export async function withdrawReviewRequest(
+  input: WithdrawReviewRequestInput,
+): Promise<VehicleDetail> {
+  await delay();
+  return structuredClone(withdrawReviewRequestInDb(getDb(), input, new Date()));
 }

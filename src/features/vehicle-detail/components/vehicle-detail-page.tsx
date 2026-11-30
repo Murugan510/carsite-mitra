@@ -13,6 +13,7 @@ import { CANCEL_CAMPAIGN_CONFIRM } from "@/lib/cancel-campaign-copy";
 import { useDemoRole } from "@/lib/demo-role";
 import { MockApiError } from "@/lib/mock-api";
 import { ROLE_PERMISSIONS } from "@/lib/rules/permissions";
+import { hasPendingFailedActivation } from "@/lib/rules/recommendation";
 import type { RecommendationDecision, VehicleStatus } from "@/types/domain";
 
 import {
@@ -23,10 +24,14 @@ import {
   useUpdateCampaignBudgetMutation,
   useUpgradeCampaignMutation,
   useVehicleDetailQuery,
+  useDeclineReviewRequestMutation,
+  useRequestMarketingReviewMutation,
+  useWithdrawReviewRequestMutation,
 } from "../hooks/use-vehicle-detail";
 import type { CampaignSetupPayload } from "./campaign-setup-fields";
 import { CampaignStatusCard } from "./campaign-status-card";
 import { InventoryHistoryCard } from "./inventory-history-card";
+import { MarketingReviewCard } from "./marketing-review-card";
 import { RecommendationPanel } from "./recommendation-panel";
 import { SalesHealthCard } from "./sales-health-card";
 import { VehicleDetailSkeleton } from "./vehicle-detail-skeleton";
@@ -47,6 +52,9 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   const statusMutation = useDemoVehicleStatusMutation(vehicleId);
   const budgetMutation = useUpdateCampaignBudgetMutation(vehicleId);
   const upgradeMutation = useUpgradeCampaignMutation(vehicleId);
+  const reviewRequestMutation = useRequestMarketingReviewMutation(vehicleId);
+  const reviewDeclineMutation = useDeclineReviewRequestMutation(vehicleId);
+  const reviewWithdrawMutation = useWithdrawReviewRequestMutation(vehicleId);
   // Cancel is irreversible, so it asks first.
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
@@ -59,7 +67,10 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     cancelMutation.isPending ||
     statusMutation.isPending ||
     budgetMutation.isPending ||
-    upgradeMutation.isPending;
+    upgradeMutation.isPending ||
+    reviewRequestMutation.isPending ||
+    reviewDeclineMutation.isPending ||
+    reviewWithdrawMutation.isPending;
 
   const activeError =
     decideMutation.error ??
@@ -70,6 +81,12 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   // Budget and upgrade errors are shown next to the campaign they belong to.
   const campaignChangeError =
     budgetMutation.error ?? upgradeMutation.error ?? null;
+  // Review-request errors are shown on the Marketing review card.
+  const reviewError =
+    reviewRequestMutation.error ??
+    reviewDeclineMutation.error ??
+    reviewWithdrawMutation.error ??
+    null;
 
   const resetMutationErrors = () => {
     decideMutation.reset();
@@ -78,6 +95,9 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     statusMutation.reset();
     budgetMutation.reset();
     upgradeMutation.reset();
+    reviewRequestMutation.reset();
+    reviewDeclineMutation.reset();
+    reviewWithdrawMutation.reset();
   };
 
   const handleDecide = (
@@ -198,11 +218,42 @@ export function VehicleDetailPage({ vehicleId }: Props) {
           />
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <SalesHealthCard
-              explanation={data.flagExplanation}
-              olderModel={data.olderModel}
-            />
+            <div className="space-y-6">
+              <SalesHealthCard
+                explanation={data.flagExplanation}
+                olderModel={data.olderModel}
+              />
+              <MarketingReviewCard
+                requests={data.reviewRequests}
+                role={role}
+                vehicleStatus={data.vehicle.status}
+                daysInStock={data.daysInStock}
+                hasActiveCampaign={data.campaigns.some((c) => c.status === "active")}
+                hasFailedActivation={hasPendingFailedActivation(
+                  data.recommendation,
+                  data.campaigns,
+                )}
+                recommendationStatus={data.recommendation?.status ?? null}
+                isMutating={isMutating}
+                error={reviewError}
+                onRequest={(input) => {
+                  resetMutationErrors();
+                  reviewRequestMutation.mutate({ vehicleId: data.vehicle.id, role, ...input });
+                }}
+                onDecline={(requestId, reason) => {
+                  resetMutationErrors();
+                  reviewDeclineMutation.mutate({ requestId, role, reason });
+                }}
+                onWithdraw={(requestId) => {
+                  resetMutationErrors();
+                  reviewWithdrawMutation.mutate({ requestId, role });
+                }}
+              />
+            </div>
             <RecommendationPanel
+              openReviewRequest={
+                data.reviewRequests.find((r) => r.status === "open") ?? null
+              }
               rule={data.rule}
               recommendation={data.recommendation}
               vehicleStatus={data.vehicle.status}

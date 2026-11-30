@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import type {
   Campaign,
   CampaignHistoryRecord,
+  MarketingReviewRequest,
   Recommendation,
   RecommendationDecision,
   RecommendationStatus,
@@ -37,6 +38,8 @@ import {
 } from "./campaign-setup-fields";
 
 type Props = {
+  /** Open Sales → Marketing review request: activating approves it. */
+  openReviewRequest?: MarketingReviewRequest | null;
   rule: AgeingRule;
   recommendation: Recommendation | null;
   vehicleStatus: VehicleStatus;
@@ -67,6 +70,7 @@ const REC_STATUS_BADGE: Record<
 };
 
 export function RecommendationPanel({
+  openReviewRequest = null,
   rule,
   recommendation,
   vehicleStatus,
@@ -226,6 +230,27 @@ export function RecommendationPanel({
           <p className="text-xs text-muted-foreground">
             {getAgeingActionDescription(rule.category)}
           </p>
+        )}
+
+        {openReviewRequest && activateCheck.allowed && (
+          <div
+            role="status"
+            className={cn(
+              "rounded-lg border p-3 text-xs",
+              openReviewRequest.urgency === "high"
+                ? "border-destructive/40 bg-destructive/5"
+                : "bg-muted/50",
+            )}
+          >
+            <p className="font-medium text-foreground">
+              Sales requested a marketing review
+              {openReviewRequest.urgency === "high" ? " · High urgency" : ""}
+            </p>
+            <p className="mt-0.5 text-muted-foreground">“{openReviewRequest.reason}”</p>
+            <p className="mt-1 text-muted-foreground">
+              Activating a campaign below approves the request.
+            </p>
+          </div>
         )}
 
         {linkedCampaign && linkedCampaign.type !== recommendation.action && (

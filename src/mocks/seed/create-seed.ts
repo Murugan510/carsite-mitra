@@ -8,7 +8,9 @@ import type {
   Dealership,
   InventoryHistoryRecord,
   IsoDateTime,
+  MarketingReviewRequest,
   Recommendation,
+  ReviewRequestHistoryRecord,
   Vehicle,
 } from "@/types/domain";
 
@@ -23,6 +25,8 @@ export type SeedData = {
   campaignHistory: CampaignHistoryRecord[];
   campaignFunnels: CampaignFunnelRecord[];
   enquiries: CampaignEnquiry[];
+  reviewRequests: MarketingReviewRequest[];
+  reviewRequestHistory: ReviewRequestHistoryRecord[];
   processedIdempotencyKeys: string[];
 };
 
@@ -374,6 +378,94 @@ export function createSeed(now: Date): SeedData {
     });
   }
 
+  // Deterministic Sales → Marketing review requests (demo data): two open requests at
+  // HSR Layout (one high urgency) and one declined example at Whitefield, all on available
+  // vehicles with a pending recommendation and no campaign.
+  const reviewRequests: MarketingReviewRequest[] = [];
+  const reviewRequestHistory: ReviewRequestHistoryRecord[] = [];
+  const reviewCandidate = (dealershipId: string, skip: readonly string[]) =>
+    recommendations.find((r) => {
+      const v = vehicles.find((veh) => veh.id === r.vehicleId);
+      if (!v || v.status !== "available" || v.dealershipId !== dealershipId) return false;
+      if (r.status !== "pending" || skip.includes(v.id)) return false;
+      if (campaigns.some((c) => c.vehicleId === v.id)) return false;
+      const d = daysOf(v.id);
+      return d >= 65 && d < 120;
+    });
+  const reviewSpecs = [
+    {
+      dealershipId: "hsr",
+      urgency: "high" as const,
+      reason: "Two test drives, no offer. Buyer feedback says the price looks high next to newer listings.",
+      salesContext: "Price already cut once. Weekend footfall is strongest for SUVs.",
+      daysAgo: 1,
+      outcome: "open" as const,
+    },
+    {
+      dealershipId: "hsr",
+      urgency: "normal" as const,
+      reason: "Ageing steadily with few online views; worth a social push before the next band.",
+      salesContext: null,
+      daysAgo: 2,
+      outcome: "open" as const,
+    },
+    {
+      dealershipId: "wfd",
+      urgency: "normal" as const,
+      reason: "Slow interest this month; requesting a promotion to lift enquiries.",
+      salesContext: "A similar model sold last week without promotion.",
+      daysAgo: 4,
+      outcome: "declined" as const,
+    },
+  ];
+  const usedReviewVehicles: string[] = [];
+  for (const spec of reviewSpecs) {
+    const rec = reviewCandidate(spec.dealershipId, usedReviewVehicles);
+    if (!rec) continue;
+    usedReviewVehicles.push(rec.vehicleId);
+    const id = `mrr-${pad(reviewRequests.length + 1, 3)}`;
+    const requestedAt = iso(daysAgo(now, spec.daysAgo, 12));
+    const closedAt = spec.outcome === "declined" ? iso(daysAgo(now, spec.daysAgo - 1, 15)) : null;
+    reviewRequests.push({
+      id,
+      vehicleId: rec.vehicleId,
+      recommendationId: rec.id,
+      status: spec.outcome,
+      urgency: spec.urgency,
+      reason: spec.reason,
+      salesContext: spec.salesContext,
+      requestedByRole: "sales_manager",
+      requestedAt,
+      closedAt,
+      closedByRole: spec.outcome === "declined" ? "marketing_manager" : null,
+      closeNote:
+        spec.outcome === "declined"
+          ? "Budget is committed to 90+ day stock this week; revisit if it reaches 90 days."
+          : null,
+      campaignId: null,
+    });
+    reviewRequestHistory.push({
+      id: `rh-${id}-1`,
+      requestId: id,
+      vehicleId: rec.vehicleId,
+      occurredAt: requestedAt,
+      type: "requested",
+      role: "sales_manager",
+      note: spec.reason,
+    });
+    if (closedAt) {
+      reviewRequestHistory.push({
+        id: `rh-${id}-2`,
+        requestId: id,
+        vehicleId: rec.vehicleId,
+        occurredAt: closedAt,
+        type: "declined",
+        role: "marketing_manager",
+        note: "Budget is committed to 90+ day stock this week; revisit if it reaches 90 days.",
+      });
+    }
+  }
+
   // Deterministic sold-stopped historical examples kept outside the 150 in-stock baseline.
   const soldHistoricalSpecs = [
     {
@@ -605,6 +697,8 @@ export function createSeed(now: Date): SeedData {
     campaignHistory,
     campaignFunnels,
     enquiries,
+    reviewRequests,
+    reviewRequestHistory,
     processedIdempotencyKeys: [],
   };
 }

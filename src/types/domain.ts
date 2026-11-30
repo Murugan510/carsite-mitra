@@ -147,3 +147,45 @@ export type CampaignFunnelRecord = {
   clicks: number;
   reportingPeriod: string;
 };
+
+/**
+ * Sales → Marketing handoff (demo assumption, decided with the user): a Sales Manager asks
+ * Marketing to review a vehicle's recommendation. It's an extra path, not a gate: Marketing
+ * can still activate without one, and any activation approves the open request.
+ * - `approved`: a campaign was activated for the vehicle (linked via `campaignId`).
+ * - `declined`: Marketing declined with a reason; the recommendation stays pending.
+ * - `withdrawn`: closed by the requester, or because the recommendation was rejected or
+ *   deferred, or the vehicle was sold.
+ */
+export type ReviewRequestStatus = "open" | "approved" | "declined" | "withdrawn";
+
+export type ReviewRequestUrgency = "normal" | "high";
+
+export type MarketingReviewRequest = {
+  id: string;
+  vehicleId: string;
+  recommendationId: string;
+  status: ReviewRequestStatus;
+  urgency: ReviewRequestUrgency;
+  reason: string;
+  salesContext: string | null;
+  requestedByRole: UserRole;
+  requestedAt: IsoDateTime;
+  /** Set when the request is approved, declined or withdrawn. */
+  closedAt: IsoDateTime | null;
+  closedByRole: UserRole | null;
+  /** Decline reason, or why it was withdrawn. */
+  closeNote: string | null;
+  campaignId: string | null;
+};
+
+export type ReviewRequestHistoryRecord = {
+  id: string;
+  requestId: string;
+  vehicleId: string;
+  occurredAt: IsoDateTime;
+  type: "requested" | "approved" | "declined" | "withdrawn";
+  role: UserRole | null;
+  note?: string;
+};
+

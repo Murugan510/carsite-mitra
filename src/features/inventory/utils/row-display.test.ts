@@ -65,13 +65,13 @@ describe("getNextAction", () => {
         dailyCostEur: null,
         upgradeTo: "escalated_intervention",
       }),
-    ).toMatchObject({ label: "Upgrade to escalated", cost: "Budget set at upgrade" });
+    ).toMatchObject({ label: "Upgrade to escalated", cost: null });
   });
 
-  it("marks 120+ as an escalation whose budget is set at activation", () => {
+  it("marks 120+ as an escalation with no preset cost", () => {
     expect(getNextAction({ status: "available", ageingCategory: "120+", dailyCostEur: null })).toEqual({
       label: "Escalate",
-      cost: "Budget set at activation",
+      cost: null,
       escalation: true,
     });
   });

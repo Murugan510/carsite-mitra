@@ -22,8 +22,8 @@
 | Requiring attention (Dealer Admin) | 36 | `buildDashboardOverview` |
 | Active campaigns / daily spend | 20 / €1,450 per day | same |
 | Stock view counts (all / at-risk / ready) | 150 / 60 / 54 | `queryVehiclesInDb().facets.viewCounts` |
-| Tests | **152 passing in 19 files** (Vitest, `node` environment) | `npx vitest run` |
-| Source files | 100 non-test TS/TSX files (+ 8 shadcn primitives in `components/ui`, + 19 test files) | `git ls-files src` |
+| Tests | **164 passing in 21 files** (Vitest, `node` environment) | `npx vitest run` |
+| Source files | 100 non-test TS/TSX files (+ 8 shadcn primitives in `components/ui`, + 21 test files) | `git ls-files src` |
 
 > These figures were computed from `createSeed(new Date(2026, 10, 30, 12))`. The seed is deterministic for a given date, but **days in stock are relative to "today"**, so numbers drift slightly on other days.
 
@@ -112,6 +112,7 @@ Each of these is a **demo assumption** and is labelled as one in `CLAUDE.md`.
 | A15 | Spend to date = daily budget × days active (minimum 1, none for `upgraded`), using each day's budget. No planned duration or total budget | `calculateCampaignSpendEur` (`funnel.ts`) |
 | A16 | Funnel data (impressions, clicks, enquiries) is **sample data**, not causal | seed `campaignFunnels`, `enquiries` |
 | A17 | Monochrome theme. Colour is used only for status | `src/app/globals.css` |
+| A18 | **Marketing review handoff**: Sales requests a review (reason, context, urgency); Marketing approves by activating or declines with a reason. An extra path, not a gate | `src/lib/rules/review-request.ts`, `requestMarketingReviewInDb`, `MarketingReviewCard` |
 
 ### 1.5 Complete user workflow
 
@@ -665,6 +666,20 @@ The same function feeds:
   - Activation, retry and upgrade are blocked (409 in the API, disabled with a reason in the UI).
   - The Dashboard reports `reservedBlockedCount`.
 
+### 5.6b Marketing review handoff (IMPLEMENTED; `src/lib/rules/review-request.ts`, `src/mocks/api/vehicle-detail.ts`)
+
+Closes the gap where Sales (At risk) and Marketing (Ready to promote) worked on the same cars with no formal handoff. Decided with the user.
+
+| Step | Who | What happens |
+|---|---|---|
+| Request | Sales Manager, Dealer Admin | `requestMarketingReviewInDb`: `evaluateReviewRequest` (available, 60+ days, no campaign running or awaiting retry, recommendation not rejected, no open request; 403/409/422) + reason ≥ 10 chars, urgency normal/high (400). Creates `MarketingReviewRequest` `open` + history `requested` |
+| Queue | Marketing Manager | No new tab (user's choice): `queryVehiclesInDb` sorts open requests first in *Ready* (high urgency first); `getRowStatus` shows *Review requested* (*· High*). The vehicle page's Recommended intervention shows the request |
+| Approve | Marketing Manager, Dealer Admin | By **activating** a campaign (Stock one-click or vehicle page). `decideRecommendationInDb` / `retryCampaignInDb` call `closeOpenReviewRequest(..., "approved", campaignId)` on success only, so a 503 keeps the request open |
+| Decline | Marketing Manager, Dealer Admin | `declineReviewRequestInDb`: reason ≥ 5 chars; the recommendation **stays pending**; Sales can ask again |
+| Withdraw | Sales Manager, Dealer Admin; automatic | `withdrawReviewRequestInDb`; also on reject / defer (`decideRecommendationInDb`) and on sale (`markVehicleSoldInDb`) |
+
+A request is an extra path, not a gate: activation never requires one. `closeOpenReviewRequest` lives in `src/mocks/api/review-request-lifecycle.ts`, which imports no other handler, so `vehicles.ts` and `vehicle-detail.ts` can both use it without an import cycle.
+
 ### 5.7 Inventory history (IMPLEMENTED)
 
 - Type `InventoryHistoryRecord` (`src/types/domain.ts`): `added_to_stock {dealershipId, priceEur}` | `price_changed {fromEur, toEur}` | `status_changed {from, to}`.
@@ -720,6 +735,8 @@ The same function feeds:
 | Retry / cancel campaign | ✓ | ✗ | ✓ |
 | Edit budget / upgrade (needs both rows above) | ✓ | ✗ | ✓ |
 | Reject / defer recommendation | ✓ | ✓ | ✗ |
+| Request marketing review / withdraw | ✓ | ✓ | ✗ |
+| Decline a review request (approve = activate) | ✓ | ✗ | ✓ |
 | Change demo vehicle status (reserved / sold) | ✓ | ✓ | ✗ |
 | Module: Dashboard, Stock, Insights | ✓ | ✓ | ✓ |
 | Module: Campaigns | ✓ | ✗ | ✓ |
@@ -823,6 +840,9 @@ export async function mockResponse<T>(data: T, latencyMs = 400) { await delay(la
 | `POST /api/campaigns/{id}/cancel` | `cancelCampaign` → `cancelCampaignInDb` | same |
 | `PATCH /api/campaigns/{id}/budget` | `updateCampaignBudget` → `updateCampaignBudgetInDb` | same |
 | `POST /api/campaigns/{id}/upgrade` | `upgradeCampaign` → `upgradeCampaignInDb` | same |
+| `POST /api/vehicles/{id}/review-requests` | `requestMarketingReview` → `requestMarketingReviewInDb` | same |
+| `POST /api/review-requests/{id}/decline` | `declineReviewRequest` → `declineReviewRequestInDb` | same |
+| `POST /api/review-requests/{id}/withdraw` | `withdrawReviewRequest` → `withdrawReviewRequestInDb` | same |
 | (demo) `PATCH /api/vehicles/{id}/status` | `updateDemoVehicleStatus` → `updateDemoVehicleStatusInDb` | same |
 | `GET /api/campaigns?…` | `getCampaigns` → `queryCampaignsInDb` | `src/mocks/api/campaigns.ts` |
 | `GET /api/campaigns/{id}` (+ history + outcome) | `getCampaignDetail` → `getCampaignDetailInDb` | same |
@@ -922,7 +942,7 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 - **Vitest 5** (`vitest.config.ts`): `environment: "node"`, `include: ["src/**/*.test.ts"]`, `@` alias.
 - **Only `.ts` tests.** There are no component (`.tsx`) tests and no DOM environment.
 
-### 9.2 Inventory: 152 tests in 19 files, all passing
+### 9.2 Inventory: 164 tests in 21 files, all passing
 
 | File | Tests | Kind | What it proves |
 |---|--:|---|---|
@@ -944,6 +964,8 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 | `src/mocks/api/campaigns.test.ts` | 5 | Integration | Summary counts and filters; detail + history + permission on retry/cancel; outcome for sold and failed; **detail refused without the Campaigns module (403)**; session campaigns flagged as having no channel data |
 | `src/mocks/api/dashboard.test.ts` | 14 | Integration | Seed invariants (150, uneven, deterministic, history); totals consistency; attention exclusions; sold handling; no invented 120+ cost; reserved 120+ |
 | `src/mocks/api/performance.test.ts` | 6 | Integration | Sale rate and average days to sale (before and after a sale); `null` with no campaigns; 404; exclusion rules; scoped funnel aggregation |
+| `src/lib/rules/review-request.test.ts` | 5 | Unit + **permission** | Who may request / decline / withdraw; eligibility (59/60, reserved, sold, running, failed, rejected, duplicate); deferred allowed; reason lengths |
+| `src/mocks/api/review-requests.test.ts` | 7 | Integration | Seeded requests; Ready ordering (high first); request validation (409/403/400, scope); approve by activation and by retry after a 503; decline keeps the rec pending; withdraw, reject and sale close it |
 | `src/mocks/api/scope.test.ts` | 4 | **Permission (cross-module)** | Sales Manager → HSR only everywhere; 403s; other roles' scope; query-key isolation |
 
 ### 9.3 Coverage by category
@@ -974,7 +996,7 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 ### 9.5 Verification commands
 
 ```bash
-npm test               # vitest run → 152 passed (19 files)
+npm test               # vitest run → 164 passed (21 files)
 npx tsc --noEmit       # type-check
 npm run lint           # eslint (or: npx eslint src)
 npm run build          # production build (also type-checks; fails if useSearchParams lacks Suspense)
@@ -1083,7 +1105,7 @@ One thing worth saying in the interview: `PROJECT_CONTEXT.md` §1.5 still lists 
 >
 > There are five areas. The **Dashboard** shows stock health. **Stock** is one server-paged list with three role-aware views: all, at-risk and ready-to-promote. The **vehicle page** explains why a car is flagged and lets you activate, defer or reject the recommended campaign, including choosing a higher tier for urgent cases with a reason. **Campaigns** shows the lifecycle (retry, cancel, upgrade, budgets) with a details drawer. **Insights** shows aggregates like spend and observed sale rate, clearly labelled as sample, non-causal data.
 >
-> Architecturally: TanStack Query owns server state, the URL owns list state, and a tiny context holds the demo role. The role is part of every query key, so caches can't leak between roles. Business rules (ageing bands, eligibility, tier choice, retry rules) are pure functions shared by the UI and the mock API, so a disabled button and a 409 always agree. They're covered by 152 Vitest tests, including boundary days 59/60, 89/90 and 119/120 and cross-module permission tests.
+> Architecturally: TanStack Query owns server state, the URL owns list state, and a tiny context holds the demo role. The role is part of every query key, so caches can't leak between roles. Business rules (ageing bands, eligibility, tier choice, retry rules) are pure functions shared by the UI and the mock API, so a disabled button and a 409 always agree. They're covered by 164 Vitest tests, including boundary days 59/60, 89/90 and 119/120 and cross-module permission tests.
 >
 > Where the brief was silent, for example the 120+ cost, I didn't invent numbers. The person activating enters a budget, and every such assumption is documented. What's missing for production is real auth, a real API with indexes and cursor pagination, and UI-level tests: Playwright and axe."
 

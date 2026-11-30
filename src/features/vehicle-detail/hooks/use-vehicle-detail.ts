@@ -6,6 +6,9 @@ import type { UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
+  DeclineReviewRequestInput,
+  RequestMarketingReviewInput,
+  WithdrawReviewRequestInput,
   RetryCampaignInput,
   UpdateCampaignBudgetInput,
   UpgradeCampaignInput,
@@ -20,6 +23,9 @@ import {
   updateCampaignBudget,
   updateDemoVehicleStatus,
   upgradeCampaign,
+  declineReviewRequest,
+  requestMarketingReview,
+  withdrawReviewRequest,
 } from "../services/vehicle-detail-service";
 
 export function useVehicleDetailQuery(vehicleId: string) {
@@ -99,6 +105,33 @@ export function useUpgradeCampaignMutation(vehicleId: string) {
   const { onSuccess, onError } = useInvalidateRelated(vehicleId);
   return useMutation({
     mutationFn: (input: UpgradeCampaignInput) => upgradeCampaign(input),
+    onSuccess,
+    onError,
+  });
+}
+
+export function useRequestMarketingReviewMutation(vehicleId: string) {
+  const { onSuccess, onError } = useInvalidateRelated(vehicleId);
+  return useMutation({
+    mutationFn: (input: RequestMarketingReviewInput) => requestMarketingReview(input),
+    onSuccess,
+    onError,
+  });
+}
+
+export function useDeclineReviewRequestMutation(vehicleId: string) {
+  const { onSuccess, onError } = useInvalidateRelated(vehicleId);
+  return useMutation({
+    mutationFn: (input: DeclineReviewRequestInput) => declineReviewRequest(input),
+    onSuccess,
+    onError,
+  });
+}
+
+export function useWithdrawReviewRequestMutation(vehicleId: string) {
+  const { onSuccess, onError } = useInvalidateRelated(vehicleId);
+  return useMutation({
+    mutationFn: (input: WithdrawReviewRequestInput) => withdrawReviewRequest(input),
     onSuccess,
     onError,
   });

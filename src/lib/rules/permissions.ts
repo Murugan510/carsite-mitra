@@ -31,6 +31,10 @@ export const USER_ROLES: readonly RoleInfo[] = [
 
 type PermissionSet = {
   activateCampaign: boolean;
+  /** Ask Marketing to review a vehicle (Sales → Marketing handoff). */
+  requestMarketingReview: boolean;
+  /** Decline a review request (approval happens by activating a campaign). */
+  reviewMarketingRequest: boolean;
   retryOrCancelCampaign: boolean;
   rejectOrDeferRecommendation: boolean;
   manageDemoVehicleStatus: boolean;
@@ -43,18 +47,24 @@ type PermissionSet = {
 export const ROLE_PERMISSIONS: Record<UserRole, PermissionSet> = {
   dealer_admin: {
     activateCampaign: true,
+    requestMarketingReview: true,
+    reviewMarketingRequest: true,
     retryOrCancelCampaign: true,
     rejectOrDeferRecommendation: true,
     manageDemoVehicleStatus: true,
   },
   sales_manager: {
     activateCampaign: false,
+    requestMarketingReview: true,
+    reviewMarketingRequest: false,
     retryOrCancelCampaign: false,
     rejectOrDeferRecommendation: true,
     manageDemoVehicleStatus: true,
   },
   marketing_manager: {
     activateCampaign: true,
+    requestMarketingReview: false,
+    reviewMarketingRequest: true,
     retryOrCancelCampaign: true,
     rejectOrDeferRecommendation: false,
     manageDemoVehicleStatus: false,
@@ -71,6 +81,14 @@ export function canActivateCampaign(role: UserRole): boolean {
 
 export function canRetryOrCancelCampaign(role: UserRole): boolean {
   return ROLE_PERMISSIONS[role].retryOrCancelCampaign;
+}
+
+export function canRequestMarketingReview(role: UserRole): boolean {
+  return ROLE_PERMISSIONS[role].requestMarketingReview;
+}
+
+export function canReviewMarketingRequest(role: UserRole): boolean {
+  return ROLE_PERMISSIONS[role].reviewMarketingRequest;
 }
 
 export function canRejectOrDeferRecommendation(role: UserRole): boolean {

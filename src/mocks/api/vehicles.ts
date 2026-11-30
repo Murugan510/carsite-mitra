@@ -31,6 +31,7 @@ import type {
 } from "@/types/inventory";
 
 import { getDaysInStockEnd, getDb, getSoldAtByVehicle, type MockDb } from "../db";
+import { closeOpenReviewRequest } from "./review-request-lifecycle";
 
 export type MarkVehicleSoldResult = {
   vehicle: Vehicle;
@@ -122,6 +123,9 @@ export function queryVehiclesInDb(
   }
 
   const soldAt = getSoldAtByVehicle(db);
+  const openRequestByVehicle = new Map(
+    db.reviewRequests.filter((r) => r.status === "open").map((r) => [r.vehicleId, r]),
+  );
   const scopedVehicles = db.vehicles.filter((v) => isDealershipInScope(role, v.dealershipId));
 
   const enriched: VehicleListItem[] = scopedVehicles.map((v) => {
@@ -171,6 +175,10 @@ export function queryVehiclesInDb(
       campaignStatus: latestCampaign?.status ?? null,
       campaignType: latestCampaign?.type ?? null,
       campaignDailyCostEur: latestCampaign?.dailyCostEur ?? null,
+      openReviewRequest: (() => {
+        const req = openRequestByVehicle.get(v.id);
+        return req ? { id: req.id, urgency: req.urgency, requestedAt: req.requestedAt } : null;
+      })(),
       retryBlockedReason:
         latestCampaign?.status === "activation_failed"
           ? getRetryBlockReason({
@@ -230,7 +238,15 @@ export function queryVehiclesInDb(
   });
 
   const direction = params.sortOrder === "asc" ? 1 : -1;
+  // Ready to promote: vehicles Sales asked Marketing to review come first (high urgency
+  // first), then the chosen sort. Decided with the user instead of a separate queue.
+  const requestRank = (i: VehicleListItem) =>
+    !i.openReviewRequest ? 0 : i.openReviewRequest.urgency === "high" ? 2 : 1;
   const sorted = [...filtered].sort((a, b) => {
+    if (view === "ready") {
+      const byRequest = requestRank(b) - requestRank(a);
+      if (byRequest !== 0) return byRequest;
+    }
     const primary = compareItems(a, b, params.sortBy) * direction;
     return primary !== 0 ? primary : a.stockReference.localeCompare(b.stockReference);
   });
@@ -325,6 +341,12 @@ export function markVehicleSoldInDb(
       });
     }
   }
+
+  closeOpenReviewRequest(
+    db,
+    { vehicleId: vehicle.id, status: "withdrawn", role: null, note: "Vehicle sold" },
+    now,
+  );
 
   return { vehicle, stoppedCampaignIds };
 }

@@ -437,7 +437,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 - **Never misleading:** a failed request shows an error, never "0 vehicles".
 
 ### 10. Testing strategy
-- **Built:** 152 Vitest tests (19 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
+- **Built:** 164 Vitest tests (21 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
 - **Not built [Future]:** component tests (React Testing Library), end-to-end tests (Playwright), automated accessibility checks (axe).
 
 ---
@@ -630,7 +630,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 ## Testing
 
 **E22. What do your tests cover and why there first?**
-**Answer:** "152 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
+**Answer:** "164 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
 *Follow-up:* "What's missing?" → component tests, end-to-end, accessibility automation.
 
 **E23. How would you test the activation flow end to end?**
@@ -758,7 +758,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - "One eligibility function powers both the buttons and the API's 403/409/422 checks, so UI and backend can't disagree."
 - "History: current-state entities plus append-only history records. Not event sourcing: simpler, still auditable."
 - "Scale: server-side filtering and paging, 50 rows max, aggregates for the Dashboard. 15,000 vehicles changes the backend's indexing, not the frontend contract."
-- "Testing: 152 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
+- "Testing: 164 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
 
 **Avoid:** walking through shadcn/Tailwind setup or every file.
 
@@ -866,7 +866,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - [ ] Failure → retry; sold during campaign; reserved block; Sales Manager 403; invalid URL params.
 
 **Tests and limitations**
-- [ ] `npm test` passes (152); I know what's *not* covered.
+- [ ] `npm test` passes (164); I know what's *not* covered.
 - [ ] I can list the Part G weaknesses without being defensive.
 
 **Demo scenarios**
@@ -909,7 +909,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 
 **Stock views:** `?view=all` (All stock, Dealer Admin default) · `?view=at-risk` (At risk, Sales Manager default) · `?view=ready` (Ready to promote, Marketing Manager default). Redirects: `/sales-health` → `?view=at-risk`; `/promote`, `/campaign-opportunities` → `?view=ready`.
 
-**Tests:** 152 Vitest tests in 19 files, all passing.
+**Tests:** 164 Vitest tests in 21 files, all passing.
 
 **Commands:** `npm run dev` · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build`.
 
@@ -928,4 +928,5 @@ Decided with the user; demo assumptions recorded in `CLAUDE.md`. See `docs/HANDO
 - **Retry** takes today's band (needs a budget if it moves into 120+), and is disabled with the reason when it would be refused.
 - **Cancel** always asks for confirmation.
 - **Demo idea:** `veh-123` (≈ 87 days) → choose TikTok with a reason and a €120 custom budget → **Upgrade early** to Social media + TikTok at €180 with "Price review" → Campaigns drawer shows both records and the timeline.
+- **Marketing review handoff:** Sales Manager → *Request marketing review* (reason, sales context, urgency) on the vehicle page. Marketing sees *Review requested* at the top of Ready to promote; activating a campaign approves it, *Decline* needs a reason and leaves the recommendation pending. Seeded: two open HSR requests (one High) and one declined at Whitefield. Demo: as Sales Manager request a review on an HSR car, switch to Marketing Manager, open it from the top of Ready, activate.
 

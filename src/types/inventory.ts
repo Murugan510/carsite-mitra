@@ -1,12 +1,13 @@
 import type {
-  CampaignType,
   AgeingCategory,
   CampaignStatus,
+  CampaignType,
   Dealership,
   IsoDate,
   OlderModelRiskStatus,
   RecommendationStatus,
   RecommendedAction,
+  ReviewRequestUrgency,
   UserRole,
   VehicleCategory,
   VehicleStatus,
@@ -89,6 +90,8 @@ export type VehicleListItem = {
   retryNeedsBudget: boolean;
   /** Failed activation: why Retry is refused now (same rule as the API), or null. */
   retryBlockedReason: string | null;
+  /** Open Sales → Marketing review request, if any (Ready view sorts these first). */
+  openReviewRequest: { id: string; urgency: ReviewRequestUrgency; requestedAt: string } | null;
   /** Whether the *requesting role* may activate now (same rule as the API). */
   canActivate: boolean;
   /** Set when the active campaign is for a lower band than the vehicle is in now. */
