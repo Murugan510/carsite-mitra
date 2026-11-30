@@ -157,6 +157,7 @@ The brief says multiple users have different responsibilities; it does not presc
 - View campaign status/history and performance summaries.
 - Cannot manage users/roles or alter core inventory records.
 - Cannot invent or edit campaign pricing; the illustrative €50/day and €100/day values come from the central business-rule configuration. The 120+ day cost remains unspecified.
+  - *Superseded (decided with the user, 30 Nov 2026):* the brief's rates are now editable defaults, and the 120+ budget is entered by the person activating. No price is invented. See `CLAUDE.md` → Budgets.
 
 ### Proposed demo permission matrix
 
@@ -190,7 +191,7 @@ Explicitly out of scope:
 - Real TikTok/social-platform integrations.
 - Real AI/ML prediction or claims of predictive accuracy.
 - Production backend, database, authentication provider or billing.
-- Unspecified 120+ day campaign pricing.
+- Unspecified 120+ day campaign pricing. *(Implemented later without inventing a price: the person activating enters the budget.)*
 
 A contextual Sales Health assistant was considered as a possible enhancement, but it is not core scope. Do not build a generic chatbot or let it delay the primary workflow.
 
@@ -400,6 +401,8 @@ Dependency direction:
 These are proposed mock/frontend contracts, not endpoints supplied by the case study or confirmed real backend APIs.
 
 ## 5.1 Proposed endpoints
+
+> *Original proposal.* As built: history is embedded in `GET /api/vehicles/{id}` and `GET /api/campaigns/{id}`; activation goes through `POST /api/recommendations/{id}/decision`; `PATCH /api/campaigns/{id}/budget` and `POST /api/campaigns/{id}/upgrade` were added. See `docs/HANDOVER.md` §7.4.
 
 - `GET /api/dashboard/overview`
 - `GET /api/vehicles?search=&dealershipId=&status=&ageingCategory=&make=&sortBy=&sortOrder=&page=&limit=`

@@ -161,7 +161,14 @@ export function CampaignDetailSheet({
                     label="Spend to date"
                     value={formatEur(detail.performance.funnel.campaignSpendEur)}
                   />
-                  <Stat label="Enquiries" value={formatNumber(detail.performance.funnel.enquiries)} />
+                  <Stat
+                    label="Enquiries"
+                    value={
+                      detail.performance.hasChannelData
+                        ? formatNumber(detail.performance.funnel.enquiries)
+                        : "No channel data yet"
+                    }
+                  />
                   <Stat
                     label="Result"
                     value={

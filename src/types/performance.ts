@@ -35,6 +35,8 @@ export type PerformanceSummary = {
   saleRateDenominator: number;
   /** `null` when no vehicles have been sold after campaign activation. */
   averageDaysToSale: number | null;
+  /** Activated campaigns with no channel reach data (started in this demo session). */
+  campaignsWithoutChannelData: number;
 };
 
 export type DealershipPerformanceRow = {
@@ -82,6 +84,11 @@ export type CampaignPerformanceItem = {
   soldAfterActivation: boolean;
   daysToSale: number | null;
   funnel: CampaignFunnelMetrics;
+  /**
+   * Whether channel reach data (impressions, clicks) exists. Only seeded campaigns have
+   * sample reach data; campaigns started in the demo session have none, and none is invented.
+   */
+  hasChannelData: boolean;
 };
 
 export type PerformanceOverview = {

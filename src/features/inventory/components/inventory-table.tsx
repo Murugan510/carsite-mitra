@@ -219,7 +219,13 @@ function RowActionButtons({ item, actions }: { item: VehicleListItem; actions: S
   }
   if (item.campaignStatus === "activation_failed" && item.campaignId) {
     return actions.canManageCampaigns ? (
-      <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onRetry(item.campaignId!)}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={actions.isMutating || item.retryBlockedReason !== null}
+        title={item.retryBlockedReason ?? undefined}
+        onClick={() => actions.onRetry(item.campaignId!)}
+      >
         <RotateCw className="size-3.5" aria-hidden />
         Retry
       </Button>

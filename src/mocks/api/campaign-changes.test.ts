@@ -282,3 +282,43 @@ describe("urgent tier choice (above the age-band recommendation)", () => {
   });
 });
 
+describe("upgrade idempotency", () => {
+  it("returns the original result for a replayed key instead of 409", () => {
+    const db = createSeed(now);
+    const row = upgradeRows(db).find((r) => r.upgradeTo === "enhanced_tiktok_promotion")!;
+    const input = {
+      campaignId: row.campaignId!,
+      role: "marketing_manager" as const,
+      idempotencyKey: "upgrade-key-1",
+    };
+    const first = upgradeCampaignInDb(db, input, now);
+    const replay = upgradeCampaignInDb(db, input, now);
+    expect(replay.campaigns.map((c) => c.id)).toEqual(first.campaigns.map((c) => c.id));
+    expect(db.campaigns.filter((c) => c.vehicleId === row.id && c.status === "active")).toHaveLength(1);
+    // A replay still enforces permissions.
+    expect(statusOf(() => upgradeCampaignInDb(db, { ...input, role: "sales_manager" }, now))).toBe(403);
+  });
+});
+
+describe("Stock row retry uses the API's block rule", () => {
+  it("exposes retryBlockedReason for a failed activation once the vehicle is reserved", () => {
+    const db = createSeed(now);
+    const failed = db.campaigns.find((c) => c.status === "activation_failed")!;
+    const vehicle = db.vehicles.find((v) => v.id === failed.vehicleId)!;
+    const row = () =>
+      queryVehiclesInDb(
+        db,
+        { ...DEFAULT_INVENTORY_PARAMS, view: "at-risk", search: vehicle.stockReference },
+        now,
+      ).items.find((i) => i.campaignId === failed.id)!;
+
+    expect(row().retryBlockedReason).toBeNull();
+    updateDemoVehicleStatusInDb(
+      db,
+      { vehicleId: vehicle.id, status: "reserved", role: "dealer_admin" },
+      now,
+    );
+    expect(row().retryBlockedReason).toMatch(/reserved/i);
+  });
+});
+

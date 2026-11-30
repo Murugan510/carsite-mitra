@@ -41,12 +41,12 @@ export function updateDemoVehicleStatus(input: {
   return mockUpdateDemoVehicleStatus(input);
 }
 
-/** `PATCH /api/campaigns/{id}/budget` (120+ escalated campaigns only). */
+/** `PATCH /api/campaigns/{id}/budget`: change the daily budget of any active campaign. */
 export function updateCampaignBudget(input: UpdateCampaignBudgetInput): Promise<VehicleDetail> {
   return mockUpdateCampaignBudget(input);
 }
 
-/** `POST /api/campaigns/{id}/upgrade`: move an active campaign to the vehicle's current band. */
+/** `POST /api/campaigns/{id}/upgrade`: replace an active campaign with a higher tier in one step. */
 export function upgradeCampaign(input: UpgradeCampaignInput): Promise<VehicleDetail> {
   return mockUpgradeCampaign(input);
 }

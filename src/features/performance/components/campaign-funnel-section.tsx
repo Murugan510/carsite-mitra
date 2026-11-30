@@ -110,6 +110,15 @@ export function CampaignFunnelSection({ overview }: Props) {
             <CardDescription>
               Impressions, clicks, enquiries, and attributed sales across active and historical campaigns.
             </CardDescription>
+            {overview.summary.campaignsWithoutChannelData > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground" role="note">
+                {overview.summary.campaignsWithoutChannelData} campaign
+                {overview.summary.campaignsWithoutChannelData === 1 ? "" : "s"} started in this session
+                {overview.summary.campaignsWithoutChannelData === 1 ? " has" : " have"} no channel data
+                yet. Reach is sample data for seeded campaigns only, so their impressions and clicks
+                show as 0; their spend is counted.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="funnel-scope-select" className="text-xs font-medium text-muted-foreground">

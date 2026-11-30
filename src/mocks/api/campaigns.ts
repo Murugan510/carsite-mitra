@@ -185,6 +185,9 @@ export function getCampaignDetailInDb(
   now: Date = new Date(),
   role: UserRole = "dealer_admin",
 ): CampaignDetail {
+  if (!canAccessModule(role, "/campaigns")) {
+    throw new MockApiError(`${getRoleLabel(role)} does not have access to Campaigns.`, 403);
+  }
   const campaign = db.campaigns.find((c) => c.id === campaignId);
   if (!campaign) {
     throw new MockApiError(`Campaign "${campaignId}" was not found.`, 404);

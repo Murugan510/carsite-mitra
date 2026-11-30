@@ -79,6 +79,7 @@ function buildCampaignItem(
     soldAfterActivation,
     daysToSale,
     funnel,
+    hasChannelData: campaign.activatedAt === null || funnelRecord !== undefined,
   };
 }
 
@@ -173,6 +174,7 @@ export function buildPerformanceOverview(
       observedSaleRatePct: groupStats.observedSaleRatePct,
       saleRateDenominator: groupStats.saleRateDenominator,
       averageDaysToSale: groupStats.averageDaysToSale,
+      campaignsWithoutChannelData: items.filter((i) => !i.hasChannelData).length,
     },
     funnel: groupStats.funnel,
     byDealership,

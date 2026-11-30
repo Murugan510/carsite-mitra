@@ -51,6 +51,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   const activationKeyRef = useRef<string | null>(null);
+  const upgradeKeyRef = useRef<string | null>(null);
 
   const isMutating =
     decideMutation.isPending ||
@@ -239,15 +240,24 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               }}
               onUpgrade={(campaignId, setup) => {
                 resetMutationErrors();
-                upgradeMutation.mutate({
-                  campaignId,
-                  role,
-                  targetType: setup.campaignType,
-                  dailyBudgetEur: setup.dailyBudgetEur,
-                  urgentReason: setup.urgentReason,
-                  interventionNote: setup.interventionNote,
-                  idempotencyKey: crypto.randomUUID(),
-                });
+                // One key per upgrade attempt (kept until it settles), like activation.
+                upgradeKeyRef.current ??= crypto.randomUUID();
+                upgradeMutation.mutate(
+                  {
+                    campaignId,
+                    role,
+                    targetType: setup.campaignType,
+                    dailyBudgetEur: setup.dailyBudgetEur,
+                    urgentReason: setup.urgentReason,
+                    interventionNote: setup.interventionNote,
+                    idempotencyKey: upgradeKeyRef.current,
+                  },
+                  {
+                    onSettled: () => {
+                      upgradeKeyRef.current = null;
+                    },
+                  },
+                );
               }}
             />
             <InventoryHistoryCard history={data.inventoryHistory} />

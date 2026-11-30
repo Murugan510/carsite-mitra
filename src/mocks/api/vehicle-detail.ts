@@ -480,12 +480,16 @@ export function cancelCampaignInDb(
   return getVehicleDetailInDb(db, campaign.vehicleId, now);
 }
 
-/** Shared guard for campaign changes: permission, existence, dealership scope, active. */
+/**
+ * Shared guard for campaign changes: permission, existence, dealership scope and (unless
+ * `requireActive` is false, e.g. for an idempotent replay) an active campaign.
+ */
 function getActiveManageableCampaign(
   db: MockDb,
   campaignId: string,
   role: UserRole,
   action: string,
+  { requireActive = true }: { requireActive?: boolean } = {},
 ): { campaign: Campaign; vehicle: Vehicle } {
   if (!canRetryOrCancelCampaign(role) || !canActivateCampaign(role)) {
     throw new MockApiError(`${getRoleLabel(role)} does not have permission to ${action}.`, 403);
@@ -504,7 +508,7 @@ function getActiveManageableCampaign(
       403,
     );
   }
-  if (campaign.status !== "active") {
+  if (requireActive && campaign.status !== "active") {
     throw new MockApiError(`Only active campaigns allow you to ${action}.`, 409);
   }
   return { campaign, vehicle };
@@ -559,15 +563,24 @@ export function upgradeCampaignInDb(
   input: UpgradeCampaignInput,
   now: Date = new Date(),
 ): VehicleDetail {
+  // Idempotent replay first: the original upgrade already ended this campaign, so the
+  // "active" check would wrongly turn a retried request into a 409.
+  if (input.idempotencyKey && db.processedIdempotencyKeys.includes(input.idempotencyKey)) {
+    const { vehicle } = getActiveManageableCampaign(
+      db,
+      input.campaignId,
+      input.role,
+      "upgrade the campaign",
+      { requireActive: false },
+    );
+    return getVehicleDetailInDb(db, vehicle.id, now);
+  }
   const { campaign, vehicle } = getActiveManageableCampaign(
     db,
     input.campaignId,
     input.role,
     "upgrade the campaign",
   );
-  if (input.idempotencyKey && db.processedIdempotencyKeys.includes(input.idempotencyKey)) {
-    return getVehicleDetailInDb(db, vehicle.id, now);
-  }
   if (vehicle.status !== "available") {
     throw new MockApiError("Cannot upgrade while the vehicle is reserved for a buyer.", 409);
   }

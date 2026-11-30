@@ -1,7 +1,7 @@
 # Carsite Mitra — Technical Handover
 
 **Audience:** you, preparing for a Senior Frontend Engineer case-study interview.
-**Basis:** the source code at commit `ac18ab0` on `main` (30 Nov 2026), read file by file. Where the docs and the code disagree, the code wins, and the mismatch is listed in [§11.6](#116-documentation-vs-implementation-inconsistencies).
+**Basis:** the source code on `main` (30 Nov 2026), including the bug-fix pass that followed commit `de45369`, read file by file. Where the docs and the code disagree, the code wins, and the mismatch is listed in [§11.6](#116-documentation-vs-implementation-inconsistencies).
 
 **Status labels used throughout**
 
@@ -22,8 +22,8 @@
 | Requiring attention (Dealer Admin) | 36 | `buildDashboardOverview` |
 | Active campaigns / daily spend | 20 / €1,450 per day | same |
 | Stock view counts (all / at-risk / ready) | 150 / 60 / 54 | `queryVehiclesInDb().facets.viewCounts` |
-| Tests | **146 passing in 18 files** (Vitest, `node` environment) | `npx vitest run` |
-| Source files | 100 non-test TS/TSX files (+ 8 shadcn primitives in `components/ui`, + 18 test files) | `git ls-files src` |
+| Tests | **152 passing in 19 files** (Vitest, `node` environment) | `npx vitest run` |
+| Source files | 100 non-test TS/TSX files (+ 8 shadcn primitives in `components/ui`, + 19 test files) | `git ls-files src` |
 
 > These figures were computed from `createSeed(new Date(2026, 10, 30, 12))`. The seed is deterministic for a given date, but **days in stock are relative to "today"**, so numbers drift slightly on other days.
 
@@ -392,7 +392,7 @@ new QueryClient({ defaultOptions: { queries: { staleTime: 60 * 1000, refetchOnWi
 
 - `staleTime: 60s`. Navigating between pages reuses cached data for a minute.
 - `refetchOnWindowFocus: false`. Avoids surprise refetches during a demo.
-- **Retries are TanStack's default (3 with backoff).** No `retry` predicate is set, so 403/404/409 query errors are retried before the error state shows. This is a known issue ([§11.1](#111-known-bugs-and-rough-edges)).
+- **`retry: shouldRetryQuery`.** Client errors (400–499: forbidden, not found, conflict) are never retried, so they show at once; transient failures retry at most twice. Tested in `src/lib/query-client.test.ts`.
 
 ### 4.3 Query keys and key factories
 
@@ -698,7 +698,7 @@ The same function feeds:
   - **Sale-rate denominator** = active + (cancelled or stopped **that actually activated**). `upgraded` campaigns are excluded, because the vehicle continues in the successor, but their spend counts.
   - Average days to sale comes from `stopped` campaigns on sold cars.
 - Seed figures: 27 campaigns, 20 active, 4 completed, 2 sold after activation, **8.3% (2/24)**, average 9 days, spend €20,400, 41 enquiries.
-- **Limitation:** campaigns created during a session have **no funnel record**, so impressions and clicks stay 0. Spend grows; reach doesn't.
+- **Channel data:** campaigns created during a session have **no funnel record** (reach is seeded sample data). Nothing is invented: `hasChannelData` is `false`, Insights shows a note with how many such campaigns there are, and the Details drawer shows "No channel data yet" for enquiries. Their spend is counted.
 
 ---
 
@@ -749,7 +749,7 @@ Tested in:
 - `scope.test.ts`: Sales Manager restricted to HSR across Dashboard, Inventory, Campaigns, Performance and every Stock view; 403 on Whitefield `veh-071`.
 - `permissions.test.ts`, `vehicle-detail.test.ts`, `campaign-changes.test.ts`.
 
-**Gap:** `getCampaignDetailInDb` checks scope but not `/campaigns` module access. A Sales Manager calling it directly would get HSR campaign details. The UI never calls it for that role.
+`getCampaignDetailInDb` checks `/campaigns` module access (403 for the Sales Manager) as well as scope. Tested in `campaigns.test.ts`.
 
 ### 6.5 Role switching
 
@@ -910,7 +910,7 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 1. Full-dataset enrichment per request (the mock), which must move into a real query.
 2. `invalidateAfterCampaignOrVehicleChange` refetches **five** modules after every mutation. That's fine now; with heavy pages, invalidate selectively, or use `refetchType: "active"` (TanStack's default only refetches active queries, so inactive ones refetch only when next used).
 3. Insights computes every campaign's funnel on each request. Pre-aggregate in production.
-4. Default query retries on 4xx (wasted requests and slow error display).
+4. Retries are tuned for 4xx vs 5xx, but there's no request timeout or circuit breaker (mock calls can't hang).
 5. Client clock and timezone for day counts. In production the server's date should be authoritative.
 
 ---
@@ -922,7 +922,7 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 - **Vitest 5** (`vitest.config.ts`): `environment: "node"`, `include: ["src/**/*.test.ts"]`, `@` alias.
 - **Only `.ts` tests.** There are no component (`.tsx`) tests and no DOM environment.
 
-### 9.2 Inventory: 146 tests in 18 files, all passing
+### 9.2 Inventory: 152 tests in 19 files, all passing
 
 | File | Tests | Kind | What it proves |
 |---|--:|---|---|
@@ -933,14 +933,15 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 | `src/lib/rules/older-model.test.ts` | 3 | Unit | ≥ 5 years, < 5 years, invalid/future → unknown |
 | `src/lib/rules/permissions.test.ts` | 9 | **Permission** | Per-role actions, Sales Manager scope, `canAccessRoute` matrix, Stock views per role |
 | `src/lib/query-keys.test.ts` | 2 | Unit | Invalidation covers every module (with `except`); **role-isolated keys** |
+| `src/lib/query-client.test.ts` | 2 | Unit | No retries for 400–499; transient failures retried at most twice |
 | `src/lib/format.test.ts` | 2 | Unit | `describeDealershipScope` wording |
 | `src/features/inventory/utils/search-params.test.ts` | 8 | Unit | Parsing, fallbacks, role default view, clean serialisation, hidden filters dropped |
 | `src/features/inventory/utils/row-display.test.ts` | 9 | Unit | One status per row; next action for sold, reserved, upgrade, 120+, running and failed campaigns (incl. custom budget label) |
 | `src/features/campaigns/utils/search-params.test.ts` | 3 | Unit | Campaign URL parsing and serialisation |
 | `src/mocks/api/vehicles.test.ts` | 12 | **Integration** (rules + mock DB) | Server-side filter, sort and paginate over the full dataset; page clamping; sold days frozen; Stock views; `canActivate` parity; activate → fail → retry → cancel from the Ready view; 403 out of scope |
 | `src/mocks/api/vehicle-detail.test.ts` | 14 | Integration, **error handling** | 404; activation + history + duplicate prevention (**idempotency keys `key-1` / `key-2`**); reject/defer; 403/409; persisted 503 + retry + cancel (decision cleared); 120+ budget 400s; brief rate vs override; current-band type and cost; rejected can't be retried or deferred; selling closes the failed activation; retry re-bands (incl. 120+ budget) |
-| `src/mocks/api/campaign-changes.test.ts` | 9 | Integration | Upgrade flows (band-driven, 120+ budget, 403, reserved 409); edit budget on any tier (400/409/403) and spend per day; **urgent tier** activation and upgrade (reason 400, never down 409) |
-| `src/mocks/api/campaigns.test.ts` | 3 | Integration | Summary counts and filters; detail + history + permission on retry/cancel; outcome for sold and failed |
+| `src/mocks/api/campaign-changes.test.ts` | 11 | Integration | Upgrade flows (band-driven, 120+ budget, 403, reserved 409); edit budget on any tier (400/409/403) and spend per day; **urgent tier** activation and upgrade (reason 400, never down 409); **upgrade idempotent replay**; Stock row `retryBlockedReason` |
+| `src/mocks/api/campaigns.test.ts` | 5 | Integration | Summary counts and filters; detail + history + permission on retry/cancel; outcome for sold and failed; **detail refused without the Campaigns module (403)**; session campaigns flagged as having no channel data |
 | `src/mocks/api/dashboard.test.ts` | 14 | Integration | Seed invariants (150, uneven, deterministic, history); totals consistency; attention exclusions; sold handling; no invented 120+ cost; reserved 120+ |
 | `src/mocks/api/performance.test.ts` | 6 | Integration | Sale rate and average days to sale (before and after a sale); `null` with no campaigns; 404; exclusion rules; scoped funnel aggregation |
 | `src/mocks/api/scope.test.ts` | 4 | **Permission (cross-module)** | Sales Manager → HSR only everywhere; 403s; other roles' scope; query-key isolation |
@@ -949,12 +950,12 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 
 | Category | Present? | Evidence |
 |---|---|---|
-| Unit (pure rules, utils) | **Yes** | 84 tests across 11 files under `src/lib` and `src/features/*/utils` |
+| Unit (pure rules, utils) | **Yes** | 86 tests across 12 files under `src/lib` and `src/features/*/utils` |
 | Business-logic boundaries | **Yes** | 59/60, 89/90, 119/120 in ageing, recommendation and row-display tests |
-| Integration (handler + rules + seeded DB) | **Yes** (no UI) | 62 tests across 7 files in `src/mocks/api/*.test.ts` |
+| Integration (handler + rules + seeded DB) | **Yes** (no UI) | 66 tests across 7 files in `src/mocks/api/*.test.ts` |
 | Permission tests | **Yes** | `permissions.test.ts`, `scope.test.ts`, 403 cases in handler tests |
 | Error handling (400/403/404/409/422/503) | **Yes** at the API level | handler tests use `statusOf()` or `toThrow` |
-| Idempotency | **Partial** | Decision endpoint only (`vehicle-detail.test.ts`, keys `key-1` / `key-2`). No test for upgrade idempotency (which has a known ordering issue) |
+| Idempotency | **Yes** (in-memory) | Decision endpoint (`vehicle-detail.test.ts`, keys `key-1` / `key-2`) and upgrade replay (`campaign-changes.test.ts`, "upgrade idempotency") |
 | Concurrency | **No** | Single-threaded mock; no race tests |
 | Component tests (React Testing Library) | **No** | — |
 | End-to-end (Playwright) | **No** | — |
@@ -973,14 +974,14 @@ Virtualisation is **not** used and isn't needed: the maximum page size is 50. It
 ### 9.5 Verification commands
 
 ```bash
-npm test               # vitest run → 146 passed (18 files)
+npm test               # vitest run → 152 passed (19 files)
 npx tsc --noEmit       # type-check
 npm run lint           # eslint (or: npx eslint src)
 npm run build          # production build (also type-checks; fails if useSearchParams lacks Suspense)
 npm run dev            # http://localhost:3000 for manual checks
 ```
 
-All four checks (`test`, `tsc`, `eslint src`, `build`) passed at `ac18ab0`.
+All four checks (`test`, `tsc`, `eslint src`, `build`) pass after the fix pass.
 
 ---
 
@@ -1014,16 +1015,18 @@ All four checks (`test`, `tsc`, `eslint src`, `build`) passed at `ac18ab0`.
 
 ## 11. Known limitations and unfinished work
 
-### 11.1 Known bugs and rough edges
+### 11.1 Known bugs: found and fixed
 
-| # | Issue | Where | Impact |
+A code review found these six. All are fixed, and each fix has a test unless noted.
+
+| # | Issue (before) | Fix | Test |
 |---|---|---|---|
-| B1 | **Upgrade idempotency checked after the "active" guard.** A replayed upgrade gets 409 instead of the original result. The UI also generates a new key per click | `upgradeCampaignInDb`, `vehicle-detail-page.tsx` (`crypto.randomUUID()` per upgrade) | Low (button disabled while pending) |
-| B2 | **Default query retries (3×) on 4xx.** 403/404 error states appear only after the backoff | `query-client.ts` (no `retry` predicate) | Slow error feedback |
-| B3 | `getCampaignDetailInDb` doesn't check `/campaigns` module access (scope only) | `src/mocks/api/campaigns.ts` | API-level gap; the UI never calls it for the Sales Manager |
-| B4 | Campaigns created in-session have **no funnel record**, so impressions and clicks stay 0 while spend grows | `computeCampaignFunnel` + seed | Insights CTR/CPE skew in the demo |
-| B5 | Stock-row **Retry** doesn't check `retryBlockedReason` (Campaigns and the vehicle page do). Mostly harmless because the Ready view excludes reserved and rejected | `inventory-table.tsx` `RowActionButtons` | Possible 409 banner |
-| B6 | Recommendations are looked up as **one per vehicle** (`Map` by `vehicleId` / `find`), although the model and CLAUDE.md allow several | `queryVehiclesInDb`, `getVehicleDetailInDb`, dashboard | Fine for the seed (one each) |
+| B1 | Upgrade idempotency was checked after the "active" guard, so a replay got 409; the UI made a new key per click | The key is checked first (a replay still enforces permission and scope via `getActiveManageableCampaign(..., { requireActive: false })`); the page holds one key per attempt in `upgradeKeyRef` | `campaign-changes.test.ts` "upgrade idempotency" |
+| B2 | Query errors (incl. 403/404) were retried 3× before showing | `shouldRetryQuery` in `query-client.ts`: no retries for 400–499, at most 2 for transient errors | `query-client.test.ts` |
+| B3 | `getCampaignDetailInDb` didn't check `/campaigns` module access | Module check added (403) | `campaigns.test.ts` |
+| B4 | Campaigns started in-session silently showed 0 impressions and clicks | `hasChannelData` flag; Insights note with the count; drawer shows "No channel data yet". No reach data is invented | `campaigns.test.ts` |
+| B5 | Stock-row Retry didn't know when the API would refuse | `VehicleListItem.retryBlockedReason` (same `getRetryBlockReason`); the button is disabled with the reason as its tooltip | `campaign-changes.test.ts` |
+| B6 | Docs claimed "multiple recommendations" per vehicle; code uses one | Docs corrected (`CLAUDE.md`): one recommendation per vehicle, many campaigns. No code change needed | n/a |
 
 ### 11.2 Incomplete or partial functionality
 
@@ -1045,7 +1048,6 @@ All four checks (`test`, `tsc`, `eslint src`, `build`) passed at `ac18ab0`.
 
 ### 11.4 Technical debt
 
-- Stale comments in `src/features/vehicle-detail/services/vehicle-detail-service.ts`: `updateCampaignBudget` says "120+ escalated campaigns only", and `upgradeCampaign` says "to the vehicle's current band". Both are now wrong (any campaign; any higher tier).
 - No Prettier config. Formatting is inconsistent: some files are wrapped at 80 columns, others at about 100.
 - `shadcn` (the CLI) is listed under `dependencies` rather than `devDependencies`.
 - `PerformanceOverview.campaigns` is sent but unused by the Insights UI (over-fetch).
@@ -1058,17 +1060,16 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
 
 ### 11.6 Documentation vs implementation inconsistencies
 
-| Document says | Code does | Action |
-|---|---|---|
-| `README.md` and `Carsite_Mitra_Interview_Preparation.md`: "131 tests (17 files)" | **146 tests in 18 files** | Update the numbers |
-| `docs/PROJECT_CONTEXT.md` §1.4: Marketing Manager "cannot invent or edit campaign pricing" | Budgets are editable by Dealer Admin and Marketing Manager (decided later, recorded in CLAUDE.md) | Mark that line as superseded |
-| `PROJECT_CONTEXT.md` §1.5: "Unspecified 120+ day campaign pricing" out of scope | An entered budget is implemented (no invented price) | Clarify: no *invented* price |
-| `PROJECT_CONTEXT.md` §1.5: five modules incl. "Sales Health" | Sales Health became the Stock *At risk* view plus the vehicle page's Sales Health card | Explain as an evolution |
-| `PROJECT_CONTEXT.md` §5.1 proposed endpoints (`/vehicles/{id}/history`, `/recommendations`, `/campaigns/{id}/activate`, `/campaigns/{id}/performance`) | History is embedded in the detail response; activation happens through `/recommendations/{id}/decision`; upgrade and budget endpoints exist but aren't listed | Present §5.1 as the original proposal |
-| `CLAUDE.md`: "multiple recommendations" per vehicle | One per vehicle in practice (B6) | Be precise in the interview |
-| Service comments (11.4) | Behaviour changed | Fix the comments |
-| Prep doc (≈ line 700): "the recommendation's action is fixed at creation, while the cost uses the current band at activation" | Fixed since: `alignRecommendationWithBand` keeps pending/deferred recommendations on today's band, and activation takes type **and** cost from it | Update that row |
-| Prep doc predates the urgent tier, editable budgets for every tier, and the Social + TikTok definition of escalated | Implemented in `ac18ab0` | Add them to the demo script |
+All the mismatches found in the first version of this document have been corrected:
+- **README and prep doc test counts:** were 131 / 17 files; now 152 tests in 19 files.
+- **`PROJECT_CONTEXT.md` §1.4** ("cannot edit pricing"): marked as superseded by the editable-budget decision.
+- **`PROJECT_CONTEXT.md` §1.5** (120+ pricing out of scope): clarified as "implemented without inventing a price".
+- **`PROJECT_CONTEXT.md` §5.1 endpoints:** marked as the original proposal, with a note on what was built.
+- **`CLAUDE.md`:** "multiple recommendations" is now one recommendation per vehicle.
+- **Service comments** for budget and upgrade: updated.
+- **Prep doc:** the stale "action fixed at creation" row is updated, the retry and idempotency rows reflect the fixes, and a new section covers the urgent tier, editable budgets and the escalated bundle.
+
+One thing worth saying in the interview: `PROJECT_CONTEXT.md` §1.5 still lists five modules including "Sales Health". That's how the design started; it later became the Stock *At risk* view plus the Sales Health card on the vehicle page.
 
 ---
 
@@ -1082,7 +1083,7 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
 >
 > There are five areas. The **Dashboard** shows stock health. **Stock** is one server-paged list with three role-aware views: all, at-risk and ready-to-promote. The **vehicle page** explains why a car is flagged and lets you activate, defer or reject the recommended campaign, including choosing a higher tier for urgent cases with a reason. **Campaigns** shows the lifecycle (retry, cancel, upgrade, budgets) with a details drawer. **Insights** shows aggregates like spend and observed sale rate, clearly labelled as sample, non-causal data.
 >
-> Architecturally: TanStack Query owns server state, the URL owns list state, and a tiny context holds the demo role. The role is part of every query key, so caches can't leak between roles. Business rules (ageing bands, eligibility, tier choice, retry rules) are pure functions shared by the UI and the mock API, so a disabled button and a 409 always agree. They're covered by 146 Vitest tests, including boundary days 59/60, 89/90 and 119/120 and cross-module permission tests.
+> Architecturally: TanStack Query owns server state, the URL owns list state, and a tiny context holds the demo role. The role is part of every query key, so caches can't leak between roles. Business rules (ageing bands, eligibility, tier choice, retry rules) are pure functions shared by the UI and the mock API, so a disabled button and a 409 always agree. They're covered by 152 Vitest tests, including boundary days 59/60, 89/90 and 119/120 and cross-module permission tests.
 >
 > Where the brief was silent, for example the 120+ cost, I didn't invent numbers. The person activating enters a budget, and every such assumption is documented. What's missing for production is real auth, a real API with indexes and cursor pagination, and UI-level tests: Playwright and axe."
 
@@ -1230,7 +1231,7 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
     - The Campaigns drawer closes on a role switch (state adjusted during render, because ESLint's `set-state-in-effect` rule forbids the effect version).
 30. **What would you change to go to production first?**
     1. Real auth and server-side authorisation.
-    2. A real API with zod-validated responses, a 4xx-aware retry policy and server prefetch.
+    2. A real API with zod-validated responses, HTTP error mapping (the 4xx-aware retry policy is already in place) and server prefetch.
     3. DB constraints (one active campaign per vehicle) and transactional history.
     4. Playwright + axe in CI.
 
@@ -1279,14 +1280,14 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
 
 ### 12.6 Fifteen challenging follow-ups (with honest answers)
 
-1. **"Your idempotency for upgrades doesn't work, does it?"**
-   Correct. The key is checked after the "active" guard, and the UI makes a new key per click. A replay returns 409 rather than the original result. The fix: check the key first and hold the key in a ref, as activation does (B1).
-2. **"So 403s are retried three times?"**
-   Yes. There's no `retry` predicate, so TanStack's default applies. I'd add `retry: (n, e) => !(e instanceof MockApiError && e.status < 500) && n < 2`.
+1. **"Is your upgrade idempotent?"**
+   Yes, in memory. The key is checked before the "active" guard, so a replay returns the current state instead of a 409. The page holds one key per attempt in a ref. A review caught the original ordering bug (B1), and a test now covers it. In production the keys need a TTL and a DB constraint.
+2. **"Do you retry 403s?"**
+   No. `shouldRetryQuery` skips 400–499, so forbidden and not-found screens show at once; transient errors retry at most twice. It was TanStack's default (3×) until a review caught it (B2).
 3. **"Can a Sales Manager fetch campaign details through the API?"**
-   Scope is enforced, but module access isn't, for the detail endpoint (B3). The UI never calls it for that role; I'd add the module check.
-4. **"Your 'multiple recommendations' claim: show me."**
-   The model allows it, but lookups take one per vehicle and the seed creates one. I'd describe it as "one active recommendation per vehicle" (B6).
+   No. The detail handler checks `/campaigns` module access (403) as well as dealership scope. The module check was missing at first (B3), and a test now covers it.
+4. **"How many recommendations can a vehicle have?"**
+   One, kept on the current band while undecided. A vehicle can have many campaigns. The docs once said "multiple recommendations"; that's corrected (B6).
 5. **"Is your sale rate causal?"**
    No. It's the observed share of campaigns whose car later sold, on sample data, and labelled as such. Causality needs control groups or A/B holdouts.
 6. **"What happens if two users activate the same car at the same time?"**
@@ -1295,8 +1296,8 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
    Because the backend is in the browser. With a real API I'd move initial reads to the server; the hooks and keys stay.
 8. **"How do you know it's accessible?"**
    It's built to the patterns (labels, roles, focus management) and checked manually. I haven't run axe or a screen reader; that's next.
-9. **"Your Insights spend is wrong for new campaigns, isn't it?"**
-   Spend is right. Impressions and clicks are 0 for new campaigns because funnel data is seeded only (B4). In production, a channel API feeds them.
+9. **"Where do impressions come from for a campaign I just started?"**
+   Nowhere, and the UI says so. Reach is seeded sample data, so a new campaign has `hasChannelData: false`. Insights notes how many campaigns lack data, and the drawer shows "No channel data yet". Spend still counts. In production a channel API feeds reach.
 10. **"Why not virtualise the table?"**
     The maximum is 50 rows per page, from server paging. Virtualisation solves a problem we don't have and hurts a11y and find-in-page.
 11. **"What if the role switches mid-mutation?"**
@@ -1306,7 +1307,7 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
 13. **"Why does a rejected recommendation block retry? Isn't that surprising?"**
     Reject means declined. Allowing a retry would launch a campaign the dealer refused. The button is disabled with the reason.
 14. **"What's your biggest regret / technical debt?"**
-    No UI tests, duplicated label maps, stale service comments, no Prettier. The domain logic is solid; the UI safety net is thin.
+    No UI tests, duplicated label maps, no Prettier config. The domain logic is solid and tested; the UI safety net is thin.
 15. **"How long would a real backend swap take?"**
     The service layer is the only data seam. Endpoints map 1:1 to handlers (§7.4). The work is HTTP error mapping, auth, response validation and moving `*InDb` logic to the server.
 
@@ -1334,4 +1335,4 @@ Real authentication and authorisation; real backend and DB; HTTP error contracts
 
 ---
 
-*Generated from the code at `ac18ab0`. Re-run `npm test` and re-check the figures in the header before the interview; days in stock move with the calendar.*
+*Generated from the code on `main`, 30 Nov 2026. Re-run `npm test` and re-check the figures in the header before the interview; days in stock move with the calendar.*

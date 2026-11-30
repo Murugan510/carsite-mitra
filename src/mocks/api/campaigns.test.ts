@@ -4,7 +4,8 @@ import { DEFAULT_CAMPAIGN_PARAMS } from "@/features/campaigns/utils/search-param
 
 import { createSeed } from "../seed/create-seed";
 import { getCampaignDetailInDb, queryCampaignsInDb } from "./campaigns";
-import { cancelCampaignInDb, retryCampaignInDb } from "./vehicle-detail";
+import { buildPerformanceOverview } from "./performance";
+import { cancelCampaignInDb, decideRecommendationInDb, retryCampaignInDb } from "./vehicle-detail";
 
 const now = new Date(2026, 10, 29, 12);
 
@@ -86,3 +87,39 @@ describe("campaigns mock API", () => {
     expect(failedDetail.performance.funnel.campaignSpendEur).toBe(0);
   });
 });
+
+describe("campaign detail access and channel data", () => {
+  it("refuses campaign detail to roles without the Campaigns module (403)", () => {
+    const db = createSeed(now);
+    const hsrCampaign = queryCampaignsInDb(db, { ...DEFAULT_CAMPAIGN_PARAMS, limit: 50 }, now).items.find(
+      (c) => c.dealershipId === "hsr",
+    )!;
+    expect(() => getCampaignDetailInDb(db, hsrCampaign.id, now, "sales_manager")).toThrow(
+      expect.objectContaining({ status: 403 }),
+    );
+    expect(getCampaignDetailInDb(db, hsrCampaign.id, now, "marketing_manager").item.id).toBe(
+      hsrCampaign.id,
+    );
+  });
+
+  it("flags campaigns started in the session as having no channel data instead of inventing reach", () => {
+    const db = createSeed(now);
+    expect(buildPerformanceOverview(db, now).summary.campaignsWithoutChannelData).toBe(0);
+    const rec = db.recommendations.find(
+      (r) =>
+        r.status === "pending" &&
+        r.campaignId === null &&
+        r.ageingCategory === "60-89" &&
+        db.vehicles.find((v) => v.id === r.vehicleId)?.status === "available",
+    )!;
+    const detail = decideRecommendationInDb(
+      db,
+      { vehicleId: rec.vehicleId, recommendationId: rec.id, decision: "activate", role: "marketing_manager" },
+      now,
+    );
+    const campaignId = detail.campaigns[0].id;
+    expect(getCampaignDetailInDb(db, campaignId, now).performance.hasChannelData).toBe(false);
+    expect(buildPerformanceOverview(db, now).summary.campaignsWithoutChannelData).toBe(1);
+  });
+});
+

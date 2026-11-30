@@ -437,7 +437,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 - **Never misleading:** a failed request shows an error, never "0 vehicles".
 
 ### 10. Testing strategy
-- **Built:** 131 Vitest unit tests (17 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
+- **Built:** 152 Vitest tests (19 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
 - **Not built [Future]:** component tests (React Testing Library), end-to-end tests (Playwright), automated accessibility checks (axe).
 
 ---
@@ -630,7 +630,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 ## Testing
 
 **E22. What do your tests cover and why there first?**
-**Answer:** "131 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
+**Answer:** "152 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
 *Follow-up:* "What's missing?" → component tests, end-to-end, accessibility automation.
 
 **E23. How would you test the activation flow end to end?**
@@ -692,13 +692,13 @@ Each decision below follows the same order: *problem → why this → alternativ
 | --- | --- |
 | **The "API" runs in the browser** | It demonstrates contracts and enforcement placement, not real security or performance. Data resets on reload. |
 | **No authentication; the role is a dropdown** | Deliberate for a demo. All checks are centralised so a real identity layer replaces the role source only. |
-| **Idempotency is weaker than its name** | The key resets per attempt; duplicate protection really comes from disabled buttons plus server state checks. A real API stores keys server-side. |
+| **Idempotency is in-memory** | Activation and upgrade keep one key per attempt (in a ref) and the mock API returns the current state for a replayed key. Keys are never expired, and real protection needs a DB constraint (one active campaign per vehicle). |
 | **Attribution is simplistic** | Last-touch converted enquiry; 2 sales; overview vs detail can differ for multi-campaign vehicles; no control group. Labelled "sample / demo attribution". |
 | **Funnel numbers are sample data** | Impressions, clicks and enquiries are seeded, not measured. |
 | **The sale-rate denominator includes active campaigns** | Running campaigns haven't had time to convert, so the rate is understated. It's labelled "observed" and shown with its denominator. |
 | **Reserving doesn't stop a running campaign** | An assumption (`veh-003` shows it). Needs business confirmation. |
-| **A single recommendation per vehicle** | The recommendation's action is fixed at creation, while the cost uses the current band at activation. Within a session that's consistent, but a long-lived real system would regenerate recommendations on band change. |
-| **Default query retries** | TanStack retries failed queries 3 times, including 403/404, which delays error screens. Fix: `retry: (n, e) => status >= 500 && n < 2`. |
+| **A single recommendation per vehicle** | One recommendation per vehicle. While undecided it follows the current band (`alignRecommendationWithBand`), and activation takes type and cost from that band, or from a higher tier chosen for an urgent case. A long-lived real system might keep a recommendation history per band. |
+| **Query retries** | Fixed: `shouldRetryQuery` (`src/lib/query-client.ts`) skips retries for 400–499, so 403/404 show at once; transient failures retry at most twice. |
 | **No route-level `loading.tsx` / `error.tsx`** | Async states are handled in feature pages because fetching is client-side. |
 | **Duplication** | Pagination, URL-param parsing and debounce still exist twice (Stock and Campaigns). Folding Risks and Promote into Stock removed the other two copies and the Promote → vehicle-detail cross-feature import. |
 | **One list carries three jobs** | The Stock page now branches on the view (columns, filters, row actions), and the list shows one status and one next-action line; the full explanation needs a click into the vehicle page. Covered by mock API view tests, but there are no component tests for the view-specific UI yet. |
@@ -758,7 +758,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - "One eligibility function powers both the buttons and the API's 403/409/422 checks, so UI and backend can't disagree."
 - "History: current-state entities plus append-only history records. Not event sourcing: simpler, still auditable."
 - "Scale: server-side filtering and paging, 50 rows max, aggregates for the Dashboard. 15,000 vehicles changes the backend's indexing, not the frontend contract."
-- "Testing: 131 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
+- "Testing: 152 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
 
 **Avoid:** walking through shadcn/Tailwind setup or every file.
 
@@ -866,7 +866,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - [ ] Failure → retry; sold during campaign; reserved block; Sales Manager 403; invalid URL params.
 
 **Tests and limitations**
-- [ ] `npm test` passes (131); I know what's *not* covered.
+- [ ] `npm test` passes (152); I know what's *not* covered.
 - [ ] I can list the Part G weaknesses without being defensive.
 
 **Demo scenarios**
@@ -909,8 +909,23 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 
 **Stock views:** `?view=all` (All stock, Dealer Admin default) · `?view=at-risk` (At risk, Sales Manager default) · `?view=ready` (Ready to promote, Marketing Manager default). Redirects: `/sales-health` → `?view=at-risk`; `/promote`, `/campaign-opportunities` → `?view=ready`.
 
-**Tests:** 131 Vitest tests in 17 files, all passing.
+**Tests:** 152 Vitest tests in 19 files, all passing.
 
 **Commands:** `npm run dev` · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build`.
 
 **Tech stack:** Next.js 16.4 (App Router, Turbopack, `cacheComponents`) · React 19.3 · TypeScript strict · Tailwind CSS v4 · shadcn/ui (base-nova on Base UI) · lucide-react · TanStack Query v5 · Vitest 5.
+
+---
+
+## Added after the first draft (30 Nov 2026)
+
+Decided with the user; demo assumptions recorded in `CLAUDE.md`. See `docs/HANDOVER.md` for the full walkthrough.
+
+- **Escalated (120+)** runs Social media + TikTok together (channel label *Social media + TikTok*), with an optional free-text *extra intervention* (e.g. a price review). The budget is entered; the brief states no cost.
+- **Urgent tier:** on the vehicle page you can choose a higher tier than the age band recommends, with a mandatory reason (≥ 5 characters). Lower tiers aren't offered. The recommendation still follows the band. Stock's one-click Activate uses the recommended tier at the brief rate.
+- **Budgets:** €50/€100 are defaults. You can override them at activation and upgrade, and edit any active campaign's budget. Labels show the brief rate, *custom budget* or *entered budget*.
+- **Upgrade early:** one step to any higher tier at any time (reason required above the band). Band-driven upgrades open automatically.
+- **Retry** takes today's band (needs a budget if it moves into 120+), and is disabled with the reason when it would be refused.
+- **Cancel** always asks for confirmation.
+- **Demo idea:** `veh-123` (≈ 87 days) → choose TikTok with a reason and a €120 custom budget → **Upgrade early** to Social media + TikTok at €180 with "Price review" → Campaigns drawer shows both records and the timeline.
+

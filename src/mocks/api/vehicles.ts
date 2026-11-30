@@ -17,6 +17,7 @@ import {
 } from "@/lib/rules/permissions";
 import {
   evaluateRecommendationDecision,
+  getRetryBlockReason,
   getUpgradeTarget,
   hasPendingFailedActivation,
   retryRequiresBudget,
@@ -170,6 +171,14 @@ export function queryVehiclesInDb(
       campaignStatus: latestCampaign?.status ?? null,
       campaignType: latestCampaign?.type ?? null,
       campaignDailyCostEur: latestCampaign?.dailyCostEur ?? null,
+      retryBlockedReason:
+        latestCampaign?.status === "activation_failed"
+          ? getRetryBlockReason({
+              vehicleStatus: v.status,
+              hasOtherActiveCampaign: hasActiveCampaign,
+              recommendationStatus: rec?.campaignId === latestCampaign.id ? rec.status : null,
+            })
+          : null,
       retryNeedsBudget:
         latestCampaign?.status === "activation_failed" &&
         retryRequiresBudget(latestCampaign.type, daysInStock),

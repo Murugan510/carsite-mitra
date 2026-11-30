@@ -116,12 +116,13 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 
 ## Testing
 
-`npm test` runs **131 Vitest unit tests** covering:
+`npm test` runs **152 Vitest tests in 19 files** covering:
 
 - Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
 - Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer
 - Mock API: full-dataset filter/sort/paginate, Stock views (at risk / ready, 59/60 boundary, reject removes from Ready), dealership scoping, module access (403), sold-stops-campaign, retry/cancel, append-only history, dashboard totals reconciling with dealership and stock-list totals
-- URL param parsing with invalid-value fallbacks, role-aware query keys, and cache invalidation
+- Campaign tiers (urgent choice with a reason), editable budgets with per-day spend, upgrades (band-driven and early, idempotent replay), retry re-banding and retry block rules
+- URL param parsing with invalid-value fallbacks, role-aware query keys, cache invalidation, and the query retry policy (no retries on 4xx)
 
 **Not yet covered** (next steps): component tests (React Testing Library), end-to-end flows (Playwright: stock → vehicle → activate → failure → retry → sold), and automated accessibility checks (axe).
 
