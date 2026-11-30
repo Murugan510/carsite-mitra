@@ -184,3 +184,11 @@ describe("calculateCampaignSpendEur with budget changes", () => {
     expect(calculateCampaignSpendEur(null, 5, "2026-11-01T10:00:00.000Z")).toBe(0);
   });
 });
+
+describe("upgraded campaigns", () => {
+  it("bill no minimum day, so a same-day upgrade isn't charged twice", () => {
+    expect(calculateCampaignSpendEur(50, 0, "2026-11-01T10:00:00.000Z", [], false)).toBe(0);
+    // Upgraded after 5 days: days 0–4 here, the upgrade day belongs to the successor.
+    expect(calculateCampaignSpendEur(50, 5, "2026-11-01T10:00:00.000Z", [], false)).toBe(250);
+  });
+});

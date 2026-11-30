@@ -42,6 +42,8 @@ export type RetryCampaignInput = {
   campaignId: string;
   role: UserRole;
   simulateFailure?: boolean;
+  /** Required when the vehicle has moved into the 120+ band since the failed attempt. */
+  dailyBudgetEur?: number;
 };
 
 export type CancelCampaignInput = {

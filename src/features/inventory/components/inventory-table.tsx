@@ -179,7 +179,11 @@ function NextActionCell({ item }: { item: VehicleListItem }) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm"
-        title="The brief states no cost for 120+ day promotion. Open the vehicle to set a daily budget and activate."
+        title={
+          item.campaignStatus === "activation_failed"
+            ? "The vehicle is now 120+ days. Open the vehicle to set a daily budget and retry."
+            : "The brief states no cost for 120+ day promotion. Open the vehicle to set a daily budget and activate."
+        }
       >
         <TriangleAlert className="size-3.5 text-ageing-4" aria-hidden />
         <span className="font-medium text-ageing-4">{next.label}</span>
@@ -200,6 +204,19 @@ function NextActionCell({ item }: { item: VehicleListItem }) {
  * while a failed activation is pending; Activate is disabled when the role or state forbids it.
  */
 function RowActionButtons({ item, actions }: { item: VehicleListItem; actions: StockRowActions }) {
+  if (item.campaignStatus === "activation_failed" && item.campaignId && item.retryNeedsBudget) {
+    // Now 120+: the retry needs a daily budget, entered on the vehicle page.
+    return actions.canManageCampaigns ? (
+      <Link
+        href={`/inventory/${item.id}`}
+        title="The vehicle is now 120+ days. Retry from the vehicle page with a daily budget."
+        className="inline-flex h-7 items-center gap-1 rounded-lg border border-input px-2.5 text-xs font-medium hover:bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <RotateCw className="size-3.5" aria-hidden />
+        Review retry
+      </Link>
+    ) : null;
+  }
   if (item.campaignStatus === "activation_failed" && item.campaignId) {
     return actions.canManageCampaigns ? (
       <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onRetry(item.campaignId!)}>

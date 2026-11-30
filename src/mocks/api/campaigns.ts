@@ -1,6 +1,6 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { AGEING_RULES, getDaysInStock } from "@/lib/rules/ageing";
-import { getRetryBlockReason } from "@/lib/rules/recommendation";
+import { getRetryBlockReason, retryRequiresBudget } from "@/lib/rules/recommendation";
 import {
   canAccessModule,
   getAllowedDealershipIds,
@@ -71,6 +71,9 @@ function toCampaignListItem(
             )?.status,
           })
         : null,
+    retryNeedsBudget:
+      campaign.status === "activation_failed" &&
+      retryRequiresBudget(campaign.type, getDaysInStock(vehicle.dateAdded, now)),
   };
 }
 

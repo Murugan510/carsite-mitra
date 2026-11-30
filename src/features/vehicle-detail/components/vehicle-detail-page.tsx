@@ -2,12 +2,14 @@
 
 import { ArrowLeft, CarFront } from "lucide-react";
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
+import { CANCEL_CAMPAIGN_CONFIRM } from "@/lib/cancel-campaign-copy";
 import { useDemoRole } from "@/lib/demo-role";
 import { MockApiError } from "@/lib/mock-api";
 import { ROLE_PERMISSIONS } from "@/lib/rules/permissions";
@@ -35,7 +37,8 @@ type Props = {
 
 export function VehicleDetailPage({ vehicleId }: Props) {
   const { role } = useDemoRole();
-  const { data, error, isPending, isFetching, refetch } = useVehicleDetailQuery(vehicleId);
+  const { data, error, isPending, isFetching, refetch } =
+    useVehicleDetailQuery(vehicleId);
 
   const decideMutation = useDecideRecommendationMutation(vehicleId);
   const retryMutation = useRetryCampaignMutation(vehicleId);
@@ -43,6 +46,8 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   const statusMutation = useDemoVehicleStatusMutation(vehicleId);
   const budgetMutation = useUpdateCampaignBudgetMutation(vehicleId);
   const upgradeMutation = useUpgradeCampaignMutation(vehicleId);
+  // Cancel is irreversible, so it asks first.
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   const activationKeyRef = useRef<string | null>(null);
 
@@ -61,7 +66,8 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     statusMutation.error ??
     null;
   // Budget and upgrade errors are shown next to the campaign they belong to.
-  const campaignChangeError = budgetMutation.error ?? upgradeMutation.error ?? null;
+  const campaignChangeError =
+    budgetMutation.error ?? upgradeMutation.error ?? null;
 
   const resetMutationErrors = () => {
     decideMutation.reset();
@@ -132,7 +138,11 @@ export function VehicleDetailPage({ vehicleId }: Props) {
       <div className="mb-4">{backLink}</div>
 
       <PageHeader
-        title={data ? `${data.vehicle.make} ${data.vehicle.model}` : "Vehicle details"}
+        title={
+          data
+            ? `${data.vehicle.make} ${data.vehicle.model}`
+            : "Vehicle details"
+        }
         description={
           data
             ? `${data.vehicle.stockReference} · ${data.dealership.name}`
@@ -150,7 +160,11 @@ export function VehicleDetailPage({ vehicleId }: Props) {
       ) : isNotFound || isForbidden ? (
         <EmptyState
           icon={CarFront}
-          title={isForbidden ? "Vehicle outside your dealership scope" : "Vehicle not found"}
+          title={
+            isForbidden
+              ? "Vehicle outside your dealership scope"
+              : "Vehicle not found"
+          }
           description={error.message}
           action={
             <Link
@@ -178,13 +192,18 @@ export function VehicleDetailPage({ vehicleId }: Props) {
           />
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <SalesHealthCard explanation={data.flagExplanation} olderModel={data.olderModel} />
+            <SalesHealthCard
+              explanation={data.flagExplanation}
+              olderModel={data.olderModel}
+            />
             <RecommendationPanel
               rule={data.rule}
               recommendation={data.recommendation}
               vehicleStatus={data.vehicle.status}
               daysInStock={data.daysInStock}
-              hasActiveCampaign={data.campaigns.some((c) => c.status === "active")}
+              hasActiveCampaign={data.campaigns.some(
+                (c) => c.status === "active",
+              )}
               campaigns={data.campaigns}
               campaignHistory={data.campaignHistory}
               role={role}
@@ -202,14 +221,11 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               recommendation={data.recommendation}
               role={role}
               isMutating={isMutating}
-              onRetry={(campaignId) => {
+              onRetry={(campaignId, dailyBudgetEur) => {
                 resetMutationErrors();
-                retryMutation.mutate({ campaignId, role });
+                retryMutation.mutate({ campaignId, role, dailyBudgetEur });
               }}
-              onCancel={(campaignId) => {
-                resetMutationErrors();
-                cancelMutation.mutate({ campaignId, role });
-              }}
+              onCancel={setCancelTargetId}
               daysInStock={data.daysInStock}
               changeError={campaignChangeError}
               onChangeBudget={(campaignId, dailyBudgetEur) => {
@@ -229,50 +245,66 @@ export function VehicleDetailPage({ vehicleId }: Props) {
             <InventoryHistoryCard history={data.inventoryHistory} />
           </div>
 
-          {ROLE_PERMISSIONS[role].manageDemoVehicleStatus && data.vehicle.status !== "sold" && (
-            <section
-              aria-label="Demo scenario controls"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-muted/20 p-4"
-            >
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium">Demo scenario controls</p>
-                <p className="text-xs text-muted-foreground">
-                  Simulate operational status changes to test reserved and sold-while-active conflicts.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {data.vehicle.status === "available" ? (
+          {ROLE_PERMISSIONS[role].manageDemoVehicleStatus &&
+            data.vehicle.status !== "sold" && (
+              <section
+                aria-label="Demo scenario controls"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-muted/20 p-4"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium">Demo scenario controls</p>
+                  <p className="text-xs text-muted-foreground">
+                    Simulate operational status changes to test reserved and
+                    sold-while-active conflicts.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {data.vehicle.status === "available" ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => handleStatusChange("reserved")}
+                    >
+                      Mark as reserved
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isMutating}
+                      onClick={() => handleStatusChange("available")}
+                    >
+                      Mark as available
+                    </Button>
+                  )}
                   <Button
-                    variant="outline"
+                    variant="destructive"
                     size="sm"
                     disabled={isMutating}
-                    onClick={() => handleStatusChange("reserved")}
+                    onClick={() => handleStatusChange("sold")}
                   >
-                    Mark as reserved
+                    Mark as sold
                   </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isMutating}
-                    onClick={() => handleStatusChange("available")}
-                  >
-                    Mark as available
-                  </Button>
-                )}
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={isMutating}
-                  onClick={() => handleStatusChange("sold")}
-                >
-                  Mark as sold
-                </Button>
-              </div>
-            </section>
-          )}
+                </div>
+              </section>
+            )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={cancelTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelTargetId(null);
+        }}
+        {...CANCEL_CAMPAIGN_CONFIRM}
+        onConfirm={() => {
+          if (cancelTargetId) {
+            resetMutationErrors();
+            cancelMutation.mutate({ campaignId: cancelTargetId, role });
+          }
+        }}
+      />
     </>
   );
 }

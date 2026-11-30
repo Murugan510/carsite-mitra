@@ -4,10 +4,12 @@ import { AlertCircle, CarFront, RotateCw, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
+import { CANCEL_CAMPAIGN_CONFIRM } from "@/lib/cancel-campaign-copy";
 import { useDemoRole } from "@/lib/demo-role";
 import { MockApiError } from "@/lib/mock-api";
 import {
@@ -31,7 +33,10 @@ import {
   hasActiveInventoryFilters,
   parseInventorySearchParams,
 } from "../utils/search-params";
-import { InventoryFilters, type InventoryFilterPatch } from "./inventory-filters";
+import {
+  InventoryFilters,
+  type InventoryFilterPatch,
+} from "./inventory-filters";
 import { InventoryPagination } from "./inventory-pagination";
 import { InventorySkeleton } from "./inventory-skeleton";
 import { InventoryTable, type StockRowActions } from "./inventory-table";
@@ -46,12 +51,18 @@ export function InventoryPage() {
   const rawSearchParams = useSearchParams();
 
   const params = useMemo(
-    () => parseInventorySearchParams(new URLSearchParams(rawSearchParams.toString()), role),
+    () =>
+      parseInventorySearchParams(
+        new URLSearchParams(rawSearchParams.toString()),
+        role,
+      ),
     [rawSearchParams, role],
   );
 
   const [searchInput, setSearchInput] = useState(params.search);
   const [prevUrlSearch, setPrevUrlSearch] = useState(params.search);
+  // Cancel is irreversible, so the row's Cancel asks first.
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   if (prevUrlSearch !== params.search) {
     setPrevUrlSearch(params.search);
@@ -76,13 +87,17 @@ export function InventoryPage() {
   }, [searchInput, params]);
 
   useEffect(() => {
-    if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+    if (
+      params.dealershipId &&
+      !isDealershipInScope(role, params.dealershipId)
+    ) {
       updateUrl({ ...params, dealershipId: undefined, page: 1 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, params.dealershipId]);
 
-  const { data, error, isPending, isFetching, refetch } = useInventoryQuery(params);
+  const { data, error, isPending, isFetching, refetch } =
+    useInventoryQuery(params);
   const stockActions = useStockActions();
   // Errors belong to the role that caused them; clear them on a role switch.
   useEffect(() => {
@@ -95,7 +110,8 @@ export function InventoryPage() {
   const views = getStockViews(role);
 
   // Row actions appear only in the promotion queue, and only for roles that can act there.
-  const canActInReadyView = canActivateCampaign(role) || canRetryOrCancelCampaign(role);
+  const canActInReadyView =
+    canActivateCampaign(role) || canRetryOrCancelCampaign(role);
   const rowActions: StockRowActions | undefined =
     params.view === "ready" && canActInReadyView
       ? {
@@ -103,7 +119,7 @@ export function InventoryPage() {
           isMutating: stockActions.isMutating,
           onActivate: stockActions.activate,
           onRetry: stockActions.retry,
-          onCancel: stockActions.cancel,
+          onCancel: setCancelTargetId,
         }
       : undefined;
 
@@ -113,9 +129,16 @@ export function InventoryPage() {
     updateUrl({
       ...params,
       view,
-      status: view === "ready" || (view === "at-risk" && params.status === "sold") ? undefined : params.status,
-      recommendationStatus: view === "at-risk" ? params.recommendationStatus : undefined,
-      ageingCategory: view !== "all" && params.ageingCategory === "0-59" ? undefined : params.ageingCategory,
+      status:
+        view === "ready" || (view === "at-risk" && params.status === "sold")
+          ? undefined
+          : params.status,
+      recommendationStatus:
+        view === "at-risk" ? params.recommendationStatus : undefined,
+      ageingCategory:
+        view !== "all" && params.ageingCategory === "0-59"
+          ? undefined
+          : params.ageingCategory,
       page: 1,
     });
   };
@@ -143,7 +166,9 @@ export function InventoryPage() {
         ? params.sortOrder === "asc"
           ? "desc"
           : "asc"
-        : field === "daysInStock" || field === "priceEur" || field === "dateAdded"
+        : field === "daysInStock" ||
+            field === "priceEur" ||
+            field === "dateAdded"
           ? "desc"
           : "asc";
     updateUrl({ ...params, sortBy: field, sortOrder: nextOrder, page: 1 });
@@ -162,8 +187,16 @@ export function InventoryPage() {
       <p className="text-xs text-muted-foreground" aria-live="polite">
         {isFetching && !isPending ? "Updating…" : null}
       </p>
-      <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-        <RotateCw className={isFetching ? "animate-spin" : undefined} aria-hidden />
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => refetch()}
+        disabled={isFetching}
+      >
+        <RotateCw
+          className={isFetching ? "animate-spin" : undefined}
+          aria-hidden
+        />
         Refresh
       </Button>
     </>
@@ -254,7 +287,11 @@ export function InventoryPage() {
             }
             action={
               activeFilters ? (
-                <Button variant="outline" size="sm" onClick={handleClearFilters}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearFilters}
+                >
                   Clear filters
                 </Button>
               ) : undefined
@@ -280,6 +317,17 @@ export function InventoryPage() {
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={cancelTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelTargetId(null);
+        }}
+        {...CANCEL_CAMPAIGN_CONFIRM}
+        onConfirm={() => {
+          if (cancelTargetId) stockActions.cancel(cancelTargetId);
+        }}
+      />
     </>
   );
 }

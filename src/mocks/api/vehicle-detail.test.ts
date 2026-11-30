@@ -389,3 +389,70 @@ describe("failed activations after a later decision or sale", () => {
     ).toMatch(/sold before the failed activation/);
   });
 });
+
+describe("retry takes the vehicle's current band", () => {
+  function failIn(db: ReturnType<typeof createSeed>, minDays: number, maxDays: number) {
+    const vehicle = db.vehicles.find((v) => {
+      if (v.status !== "available" || db.campaigns.some((c) => c.vehicleId === v.id)) return false;
+      const detail = getVehicleDetailInDb(db, v.id, now);
+      return (
+        detail.recommendation?.status === "pending" &&
+        detail.daysInStock >= minDays &&
+        detail.daysInStock <= maxDays
+      );
+    })!;
+    const detail = getVehicleDetailInDb(db, vehicle.id, now);
+    expect(() =>
+      decideRecommendationInDb(
+        db,
+        {
+          vehicleId: vehicle.id,
+          recommendationId: detail.recommendation!.id,
+          decision: "activate",
+          role: "marketing_manager",
+          simulateFailure: true,
+        },
+        now,
+      ),
+    ).toThrow();
+    const campaignId = getVehicleDetailInDb(db, vehicle.id, now).campaigns[0].id;
+    return { campaignId, daysInStock: detail.daysInStock };
+  }
+  const daysLater = (days: number) => new Date(now.getTime() + days * 86_400_000);
+
+  it("a Social media failure retried at 90+ days starts a €100/day TikTok campaign", () => {
+    const db = createSeed(now);
+    const { campaignId, daysInStock } = failIn(db, 60, 89);
+    const detail = retryCampaignInDb(
+      db,
+      { campaignId, role: "marketing_manager" },
+      daysLater(90 - daysInStock),
+    );
+    expect(detail.campaigns.find((c) => c.id === campaignId)).toMatchObject({
+      status: "active",
+      type: "enhanced_tiktok_promotion",
+      dailyCostEur: 100,
+    });
+    expect(detail.recommendation).toMatchObject({ status: "activated", channel: "TikTok" });
+  });
+
+  it("a retry that moves into 120+ needs a budget (400 without) and stores it", () => {
+    const db = createSeed(now);
+    const { campaignId, daysInStock } = failIn(db, 90, 119);
+    const later = daysLater(120 - daysInStock);
+    expect(() => retryCampaignInDb(db, { campaignId, role: "dealer_admin" }, later)).toThrow(
+      /daily budget/i,
+    );
+    const detail = retryCampaignInDb(
+      db,
+      { campaignId, role: "dealer_admin", dailyBudgetEur: 130 },
+      later,
+    );
+    expect(detail.campaigns.find((c) => c.id === campaignId)).toMatchObject({
+      status: "active",
+      type: "escalated_intervention",
+      dailyCostEur: 130,
+    });
+  });
+});
+

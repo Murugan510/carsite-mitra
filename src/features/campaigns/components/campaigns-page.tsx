@@ -4,14 +4,24 @@ import { AlertCircle, Megaphone, RotateCw, ShieldAlert } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
+import { CANCEL_CAMPAIGN_CONFIRM } from "@/lib/cancel-campaign-copy";
 import { useDemoRole } from "@/lib/demo-role";
 import { MockApiError } from "@/lib/mock-api";
-import { canRetryOrCancelCampaign, getRoleLabel, isDealershipInScope } from "@/lib/rules/permissions";
-import type { CampaignPageSize, CampaignQueryParams, CampaignSortField } from "@/types/campaigns";
+import {
+  canRetryOrCancelCampaign,
+  getRoleLabel,
+  isDealershipInScope,
+} from "@/lib/rules/permissions";
+import type {
+  CampaignPageSize,
+  CampaignQueryParams,
+  CampaignSortField,
+} from "@/types/campaigns";
 
 import {
   useCampaignDetailQuery,
@@ -41,15 +51,23 @@ export function CampaignsPage() {
   const rawSearchParams = useSearchParams();
 
   const params = useMemo(
-    () => parseCampaignSearchParams(new URLSearchParams(rawSearchParams.toString()), role),
+    () =>
+      parseCampaignSearchParams(
+        new URLSearchParams(rawSearchParams.toString()),
+        role,
+      ),
     [rawSearchParams, role],
   );
 
   const [searchInput, setSearchInput] = useState(params.search);
   const [prevUrlSearch, setPrevUrlSearch] = useState(params.search);
   // The drawer keeps the last campaign id while it animates closed, so its content doesn't flash.
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
+    null,
+  );
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  // Cancel is irreversible, so every Cancel button asks first.
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   if (prevUrlSearch !== params.search) {
     setPrevUrlSearch(params.search);
@@ -74,13 +92,17 @@ export function CampaignsPage() {
   }, [searchInput, params]);
 
   useEffect(() => {
-    if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
+    if (
+      params.dealershipId &&
+      !isDealershipInScope(role, params.dealershipId)
+    ) {
       updateUrl({ ...params, dealershipId: undefined, page: 1 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, params.dealershipId]);
 
-  const { data, error, isPending, isFetching, refetch } = useCampaignsQuery(params);
+  const { data, error, isPending, isFetching, refetch } =
+    useCampaignsQuery(params);
   const detailQuery = useCampaignDetailQuery(selectedCampaignId);
 
   const retryMutation = useRetryCampaignFromListMutation();
@@ -108,13 +130,16 @@ export function CampaignsPage() {
     retryMutation.reset();
     cancelMutation.mutate({ campaignId, role });
   };
+  const requestCancel = (campaignId: string) => setCancelTargetId(campaignId);
   const mutationError = retryMutation.error ?? cancelMutation.error ?? null;
   const activeFilters = hasActiveCampaignFilters(params);
   const isForbidden = error instanceof MockApiError && error.status === 403;
   const canManage = canRetryOrCancelCampaign(role);
 
   const handleFilterChange = (
-    patch: Partial<Pick<CampaignQueryParams, "dealershipId" | "status" | "channel">>,
+    patch: Partial<
+      Pick<CampaignQueryParams, "dealershipId" | "status" | "channel">
+    >,
   ) => {
     updateUrl({ ...params, ...patch, page: 1 });
   };
@@ -132,7 +157,11 @@ export function CampaignsPage() {
 
   const handleSortChange = (field: CampaignSortField) => {
     const nextOrder =
-      params.sortBy === field ? (params.sortOrder === "asc" ? "desc" : "asc") : "desc";
+      params.sortBy === field
+        ? params.sortOrder === "asc"
+          ? "desc"
+          : "asc"
+        : "desc";
     updateUrl({ ...params, sortBy: field, sortOrder: nextOrder, page: 1 });
   };
 
@@ -141,8 +170,16 @@ export function CampaignsPage() {
       <p className="text-xs text-muted-foreground" aria-live="polite">
         {isFetching && !isPending ? "Updating…" : null}
       </p>
-      <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-        <RotateCw className={isFetching ? "animate-spin" : undefined} aria-hidden />
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => refetch()}
+        disabled={isFetching}
+      >
+        <RotateCw
+          className={isFetching ? "animate-spin" : undefined}
+          aria-hidden
+        />
         Refresh
       </Button>
     </>
@@ -185,10 +222,17 @@ export function CampaignsPage() {
               role="status"
               className="flex items-start gap-2 rounded-xl border bg-muted/40 p-3 text-xs text-muted-foreground"
             >
-              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
+              <ShieldAlert
+                className="mt-0.5 size-4 shrink-0 text-foreground"
+                aria-hidden
+              />
               <span>
-                Signed in as <strong className="text-foreground">{getRoleLabel(role)}</strong>.
-                Retry and cancel actions are restricted to Dealer Admin and Marketing Manager.
+                Signed in as{" "}
+                <strong className="text-foreground">
+                  {getRoleLabel(role)}
+                </strong>
+                . Retry and cancel actions are restricted to Dealer Admin and
+                Marketing Manager.
               </span>
             </div>
           )}
@@ -213,11 +257,12 @@ export function CampaignsPage() {
             onClearFilters={handleClearFilters}
           />
 
-
           {data.items.length === 0 ? (
             <EmptyState
               icon={Megaphone}
-              title={activeFilters ? "No matching campaigns" : "No campaigns found"}
+              title={
+                activeFilters ? "No matching campaigns" : "No campaigns found"
+              }
               description={
                 activeFilters
                   ? "Try adjusting your search or filter criteria."
@@ -225,7 +270,11 @@ export function CampaignsPage() {
               }
               action={
                 activeFilters ? (
-                  <Button variant="outline" size="sm" onClick={handleClearFilters}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearFilters}
+                  >
                     Clear filters
                   </Button>
                 ) : undefined
@@ -246,7 +295,7 @@ export function CampaignsPage() {
                   setIsDetailOpen(true);
                 }}
                 onRetry={retryCampaign}
-                onCancel={cancelCampaign}
+                onCancel={requestCancel}
               />
               <CampaignPagination
                 page={data.page}
@@ -272,7 +321,18 @@ export function CampaignsPage() {
         isMutating={isMutating}
         onRetryQuery={() => detailQuery.refetch()}
         onRetryCampaign={retryCampaign}
-        onCancelCampaign={cancelCampaign}
+        onCancelCampaign={requestCancel}
+      />
+
+      <ConfirmDialog
+        open={cancelTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelTargetId(null);
+        }}
+        {...CANCEL_CAMPAIGN_CONFIRM}
+        onConfirm={() => {
+          if (cancelTargetId) cancelCampaign(cancelTargetId);
+        }}
       />
     </>
   );

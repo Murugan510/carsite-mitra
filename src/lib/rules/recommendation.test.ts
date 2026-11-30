@@ -8,8 +8,10 @@ import {
   evaluateRecommendationDecision,
   explainVehicleFlag,
   getCampaignTypeForDays,
+  getRetryBandChange,
   getUpgradeTarget,
   hasPendingFailedActivation,
+  retryRequiresBudget,
 } from "./recommendation";
 
 describe("explainVehicleFlag", () => {
@@ -305,3 +307,14 @@ describe("getUpgradeTarget", () => {
     expect(getUpgradeTarget("escalated_intervention", 200)).toBeNull();
   });
 });
+
+describe("getRetryBandChange / retryRequiresBudget", () => {
+  it("re-bands at 89/90 and 119/120, and keeps a 120+ escalated campaign", () => {
+    expect(getRetryBandChange("social_media_promotion", 89)).toBeNull();
+    expect(getRetryBandChange("social_media_promotion", 90)).toBe("enhanced_tiktok_promotion");
+    expect(retryRequiresBudget("enhanced_tiktok_promotion", 119)).toBe(false);
+    expect(retryRequiresBudget("enhanced_tiktok_promotion", 120)).toBe(true);
+    expect(retryRequiresBudget("escalated_intervention", 150)).toBe(false);
+  });
+});
+

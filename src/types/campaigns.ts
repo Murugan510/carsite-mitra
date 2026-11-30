@@ -52,6 +52,8 @@ export type CampaignListItem = {
   endedAt: IsoDateTime | null;
   /** For `activation_failed` campaigns: why Retry is refused now, or null when it is allowed. */
   retryBlockedReason: string | null;
+  /** The vehicle moved into 120+ since the failed attempt: retry needs a budget (vehicle page). */
+  retryNeedsBudget: boolean;
 };
 
 export type CampaignSummary = {

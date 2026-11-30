@@ -87,7 +87,13 @@ export function CampaignDetailSheet({
 }: Props) {
   const canManage = canRetryOrCancelCampaign(role);
   const item = detail?.item;
-  const showRetry = item?.status === "activation_failed";
+  const showRetry = item?.status === "activation_failed" && !item.retryNeedsBudget;
+  const retryNote =
+    item?.status === "activation_failed"
+      ? item.retryNeedsBudget
+        ? "The vehicle is now 120+ days, so a retry needs a daily budget. Open the vehicle to retry."
+        : item.retryBlockedReason
+      : null;
   const showCancel = item?.status === "active";
 
   return (
@@ -199,10 +205,8 @@ export function CampaignDetailSheet({
           )}
         </div>
 
-        {showRetry && canManage && item?.retryBlockedReason && (
-          <p className="border-t px-5 pt-3 text-xs text-muted-foreground">
-            {item.retryBlockedReason}
-          </p>
+        {canManage && retryNote && (
+          <p className="border-t px-5 pt-3 text-xs text-muted-foreground">{retryNote}</p>
         )}
         {item && (
           <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t px-5 py-3">

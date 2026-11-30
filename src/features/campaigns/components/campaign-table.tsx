@@ -100,7 +100,19 @@ export function CampaignTable({
 
   const rowActions = (item: CampaignListItem, isSelected: boolean) => (
     <>
-      {item.status === "activation_failed" && (
+      {item.status === "activation_failed" && item.retryNeedsBudget && canManage && (
+        <Button
+          size="xs"
+          variant="outline"
+          nativeButton={false}
+          title="The vehicle is now 120+ days. Retry from the vehicle page with a daily budget."
+          render={<Link href={`/inventory/${item.vehicleId}`} />}
+        >
+          <RotateCw className="size-3" aria-hidden />
+          Review retry
+        </Button>
+      )}
+      {item.status === "activation_failed" && !(item.retryNeedsBudget && canManage) && (
         <Button
           size="xs"
           variant="outline"

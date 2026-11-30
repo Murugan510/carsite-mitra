@@ -41,7 +41,9 @@ export type NextAction = {
 };
 
 type NextActionInput = Pick<VehicleListItem, "status" | "ageingCategory" | "dailyCostEur"> &
-  Partial<Pick<VehicleListItem, "upgradeTo" | "campaignStatus" | "campaignDailyCostEur">>;
+  Partial<
+    Pick<VehicleListItem, "upgradeTo" | "campaignStatus" | "campaignDailyCostEur" | "retryNeedsBudget">
+  >;
 
 /**
  * Compact recommended action for the list: channel plus stated cost on one line.
@@ -71,7 +73,9 @@ export function getNextAction(item: NextActionInput): NextAction | null {
     };
   }
   if (item.campaignStatus === "activation_failed") {
-    return { label: "Retry activation", cost: "Previous attempt failed", escalation: false };
+    return item.retryNeedsBudget
+      ? { label: "Retry activation", cost: "Now 120+: set a budget", escalation: true }
+      : { label: "Retry activation", cost: "Previous attempt failed", escalation: false };
   }
   if (item.ageingCategory === "120+") {
     return { label: "Escalate", cost: "Budget set at activation", escalation: true };

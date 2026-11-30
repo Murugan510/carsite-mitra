@@ -76,6 +76,23 @@ export function getRetryBlockReason(input: {
 }
 
 /**
+ * Campaign type a failed activation is retried as: the vehicle's current band, like a new
+ * activation. `null` when the band is unchanged (an entered 120+ budget is then kept).
+ */
+export function getRetryBandChange(
+  campaignType: CampaignType,
+  daysInStock: number,
+): CampaignType | null {
+  const current = getCampaignTypeForDays(daysInStock);
+  return current && current !== campaignType ? current : null;
+}
+
+/** A retry that moves into the 120+ band needs a daily budget, like a 120+ activation. */
+export function retryRequiresBudget(campaignType: CampaignType, daysInStock: number): boolean {
+  return getRetryBandChange(campaignType, daysInStock) === "escalated_intervention";
+}
+
+/**
  * Derives the vehicle's promotional lifecycle state strictly from existing
  * campaign records and vehicle status — never inferred from vehicle age alone.
  */

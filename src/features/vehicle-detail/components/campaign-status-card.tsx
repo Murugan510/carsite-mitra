@@ -3,13 +3,23 @@ import { AlertCircle, Ban, Megaphone, RotateCw } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { formatCampaignDailyCost, formatDate, formatTime } from "@/lib/format";
 import { AGEING_RULES } from "@/lib/rules/ageing";
-import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
+import {
+  canRetryOrCancelCampaign,
+  getRoleLabel,
+} from "@/lib/rules/permissions";
 import {
   describeCampaignLifecycle,
   getRetryBlockReason,
+  retryRequiresBudget,
   getUpgradeTarget,
   type CampaignLifecycleKind,
 } from "@/lib/rules/recommendation";
@@ -22,7 +32,11 @@ import type {
   VehicleStatus,
 } from "@/types/domain";
 
-import { CampaignBudgetEditor, CampaignUpgradePrompt } from "./campaign-change-controls";
+import {
+  CampaignBudgetEditor,
+  CampaignRetryWithBudget,
+  CampaignUpgradePrompt,
+} from "./campaign-change-controls";
 
 type Props = {
   campaigns: Campaign[];
@@ -32,7 +46,7 @@ type Props = {
   recommendation?: Pick<Recommendation, "status" | "campaignId"> | null;
   role: UserRole;
   isMutating: boolean;
-  onRetry: (campaignId: string) => void;
+  onRetry: (campaignId: string, dailyBudgetEur?: number) => void;
   onCancel: (campaignId: string) => void;
   daysInStock: number;
   /** Error from the last budget change or upgrade, shown under the campaigns. */
@@ -54,7 +68,10 @@ const LIFECYCLE_BADGE: Record<
 
 const CAMPAIGN_BADGE: Record<
   CampaignStatus,
-  { label: string; variant: "default" | "secondary" | "outline" | "destructive" }
+  {
+    label: string;
+    variant: "default" | "secondary" | "outline" | "destructive";
+  }
 > = {
   active: { label: "Active", variant: "default" },
   activation_failed: { label: "Activation failed", variant: "destructive" },
@@ -102,7 +119,9 @@ export function CampaignStatusCard({
               Current promotional campaigns and append-only lifecycle events.
             </CardDescription>
           </div>
-          <Badge variant={LIFECYCLE_BADGE[lifecycle.kind]}>{lifecycle.label}</Badge>
+          <Badge variant={LIFECYCLE_BADGE[lifecycle.kind]}>
+            {lifecycle.label}
+          </Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -124,43 +143,60 @@ export function CampaignStatusCard({
                 c.status === "activation_failed"
                   ? getRetryBlockReason({
                       vehicleStatus,
-                      hasOtherActiveCampaign: campaigns.some((o) => o.status === "active"),
+                      hasOtherActiveCampaign: campaigns.some(
+                        (o) => o.status === "active",
+                      ),
                       recommendationStatus:
-                        recommendation?.campaignId === c.id ? recommendation.status : null,
+                        recommendation?.campaignId === c.id
+                          ? recommendation.status
+                          : null,
                     })
                   : null;
+              const retryNeedsBudget =
+                c.status === "activation_failed" &&
+                retryBlockedReason === null &&
+                retryRequiresBudget(c.type, daysInStock);
               return (
                 <li key={c.id} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{actionLabel(c.type)}</span>
+                        <span className="text-sm font-medium">
+                          {actionLabel(c.type)}
+                        </span>
                         <Badge variant={badge.variant}>{badge.label}</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatCampaignDailyCost(c.dailyCostEur, c.type)} · Created {formatDate(c.createdAt)}
-                        {c.activatedAt && ` · Activated ${formatDate(c.activatedAt)}`}
+                        {formatCampaignDailyCost(c.dailyCostEur, c.type)} ·
+                        Created {formatDate(c.createdAt)}
+                        {c.activatedAt &&
+                          ` · Activated ${formatDate(c.activatedAt)}`}
                         {c.endedAt && ` · Ended ${formatDate(c.endedAt)}`}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {c.status === "activation_failed" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canManage || isMutating || retryBlockedReason !== null}
-                          title={
-                            !canManage
-                              ? `${getRoleLabel(role)} cannot retry campaigns`
-                              : (retryBlockedReason ?? undefined)
-                          }
-                          onClick={() => onRetry(c.id)}
-                        >
-                          <RotateCw className="size-3.5" aria-hidden />
-                          Retry activation
-                        </Button>
-                      )}
+                      {c.status === "activation_failed" &&
+                        !(retryNeedsBudget && canManage) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              !canManage ||
+                              isMutating ||
+                              retryBlockedReason !== null
+                            }
+                            title={
+                              !canManage
+                                ? `${getRoleLabel(role)} cannot retry campaigns`
+                                : (retryBlockedReason ?? undefined)
+                            }
+                            onClick={() => onRetry(c.id)}
+                          >
+                            <RotateCw className="size-3.5" aria-hidden />
+                            Retry activation
+                          </Button>
+                        )}
                       {c.status === "active" && (
                         <Button
                           size="sm"
@@ -179,16 +215,25 @@ export function CampaignStatusCard({
                       )}
                     </div>
                   </div>
-                  {c.status === "active" && canManage && c.type === "escalated_intervention" && (
-                    <div className="mt-2">
-                      <CampaignBudgetEditor
-                        key={`${c.id}-${c.dailyCostEur}`}
-                        campaign={c}
-                        disabled={isMutating}
-                        onChangeBudget={onChangeBudget}
-                      />
-                    </div>
+                  {retryNeedsBudget && canManage && (
+                    <CampaignRetryWithBudget
+                      campaign={c}
+                      disabled={isMutating}
+                      onRetry={onRetry}
+                    />
                   )}
+                  {c.status === "active" &&
+                    canManage &&
+                    c.type === "escalated_intervention" && (
+                      <div className="mt-2">
+                        <CampaignBudgetEditor
+                          key={`${c.id}-${c.dailyCostEur}`}
+                          campaign={c}
+                          disabled={isMutating}
+                          onChangeBudget={onChangeBudget}
+                        />
+                      </div>
+                    )}
                   {c.status === "active" &&
                     canManage &&
                     vehicleStatus === "available" &&
@@ -232,11 +277,15 @@ export function CampaignStatusCard({
                       {HISTORY_LABEL[event.type]}
                     </span>
                     {event.note && (
-                      <span className="text-muted-foreground"> — {event.note}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        — {event.note}
+                      </span>
                     )}
                   </div>
                   <span className="text-muted-foreground tabular-nums">
-                    {formatDate(event.occurredAt)} · {formatTime(event.occurredAt)}
+                    {formatDate(event.occurredAt)} ·{" "}
+                    {formatTime(event.occurredAt)}
                   </span>
                 </li>
               ))}

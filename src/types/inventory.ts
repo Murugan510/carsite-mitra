@@ -84,6 +84,8 @@ export type VehicleListItem = {
   campaignStatus: CampaignStatus | null;
   /** Daily cost of that campaign (an entered budget at 120+). */
   campaignDailyCostEur: number | null;
+  /** Failed activation whose vehicle is now 120+: retry needs a budget on the vehicle page. */
+  retryNeedsBudget: boolean;
   /** Whether the *requesting role* may activate now (same rule as the API). */
   canActivate: boolean;
   /** Set when the active campaign is for a lower band than the vehicle is in now. */

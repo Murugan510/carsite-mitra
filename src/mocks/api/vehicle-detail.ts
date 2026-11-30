@@ -19,9 +19,11 @@ import {
   evaluateRecommendationDecision,
   explainVehicleFlag,
   getCampaignTypeForDays,
+  getRetryBandChange,
   getRetryBlockReason,
   getUpgradeTarget,
   hasPendingFailedActivation,
+  retryRequiresBudget,
 } from "@/lib/rules/recommendation";
 import type { Campaign, UserRole, Vehicle, VehicleStatus } from "@/types/domain";
 import type {
@@ -295,6 +297,30 @@ export function retryCampaignInDb(
   });
   if (blockReason) throw new MockApiError(blockReason, 409);
 
+  // A retry starts the campaign today, so it takes today's band (type and cost), like a
+  // new activation. The failed attempt never ran, so changing its record is safe.
+  const daysInStock = getDaysInStock(vehicle.dateAdded, now);
+  const newType = getRetryBandChange(campaign.type, daysInStock);
+  const needsBudget = retryRequiresBudget(campaign.type, daysInStock);
+  if (needsBudget && !isValidDailyBudget(input.dailyBudgetEur)) {
+    throw new MockApiError(
+      "The vehicle is now in the 120+ day band. Enter a daily budget (whole euros, at least €1) to retry.",
+      400,
+    );
+  }
+  let bandNote = "";
+  if (newType) {
+    const rule = getAgeingRule(daysInStock);
+    campaign.type = newType;
+    campaign.dailyCostEur = needsBudget ? (input.dailyBudgetEur ?? null) : rule.dailyCostEur;
+    bandNote = ` · moved to the current ${rule.category} day band (${rule.channel}, ${
+      needsBudget ? `€${campaign.dailyCostEur}/day entered budget` : `€${rule.dailyCostEur}/day`
+    })`;
+    if (linkedRec) {
+      Object.assign(linkedRec, alignRecommendationWithBand(linkedRec, daysInStock));
+    }
+  }
+
   const nowIso = now.toISOString();
   db.campaignHistory.push({
     id: `ch-${campaign.id}-${db.campaignHistory.length + 1}`,
@@ -302,7 +328,7 @@ export function retryCampaignInDb(
     vehicleId: vehicle.id,
     occurredAt: nowIso,
     type: "activation_requested",
-    note: `Retry requested by ${getRoleLabel(input.role)}`,
+    note: `Retry requested by ${getRoleLabel(input.role)}${bandNote}`,
   });
 
   if (input.simulateFailure) {

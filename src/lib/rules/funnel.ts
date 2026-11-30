@@ -17,17 +17,20 @@ export type BudgetChange = { occurredAt: string; fromEur: number | null; toEur: 
  * Elapsed spend = stated daily cost × billable days (minimum 1).
  * With budget changes (120+ campaigns), each day is charged at the budget in effect on
  * that calendar day; a change applies from the day it was made.
+ * `minimumOneDay` is false for an upgraded campaign: its successor is billed from the
+ * upgrade day, so a same-day upgrade must not charge that day twice.
  */
 export function calculateCampaignSpendEur(
   dailyCostEur: number | null,
   daysActive: number | null,
   activatedAt: string | null,
   budgetChanges: readonly BudgetChange[] = [],
+  minimumOneDay = true,
 ): number {
   if (daysActive === null || !activatedAt) {
     return 0;
   }
-  const billableDays = daysActive === 0 ? 1 : daysActive;
+  const billableDays = daysActive === 0 && minimumOneDay ? 1 : daysActive;
   if (budgetChanges.length === 0) {
     return dailyCostEur === null ? 0 : billableDays * dailyCostEur;
   }
@@ -101,6 +104,7 @@ export function computeCampaignFunnel(input: {
     daysActive,
     campaign.activatedAt,
     input.budgetChanges,
+    campaign.status !== "upgraded",
   );
 
   if (campaign.status === "activation_failed" || !campaign.activatedAt) {

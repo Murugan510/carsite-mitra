@@ -19,6 +19,7 @@ import {
   evaluateRecommendationDecision,
   getUpgradeTarget,
   hasPendingFailedActivation,
+  retryRequiresBudget,
 } from "@/lib/rules/recommendation";
 import type { Campaign, Vehicle } from "@/types/domain";
 import type {
@@ -168,6 +169,9 @@ export function queryVehiclesInDb(
       campaignId: latestCampaign?.id ?? null,
       campaignStatus: latestCampaign?.status ?? null,
       campaignDailyCostEur: latestCampaign?.dailyCostEur ?? null,
+      retryNeedsBudget:
+        latestCampaign?.status === "activation_failed" &&
+        retryRequiresBudget(latestCampaign.type, daysInStock),
       upgradeTo:
         activeCampaign && v.status === "available"
           ? getUpgradeTarget(activeCampaign.type, daysInStock)
