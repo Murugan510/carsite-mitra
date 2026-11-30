@@ -42,8 +42,10 @@ The **Demo role** selector in the header switches between Dealer Admin, Sales Ma
 | View | Vehicles shown | Opens first for |
 | --- | --- | --- |
 | All stock (`all`) | Everything in stock; sold only via the status filter | Dealer Admin |
-| At risk (`at-risk`) | In stock, 60+ days, including reserved, rejected and deferred, each with a one-line "why flagged" | Sales Manager |
+| At risk (`at-risk`) | In stock, 60+ days, including reserved, rejected and deferred, with their status | Sales Manager |
 | Ready to promote (`ready`) | Available, 60+ days, recommendation not rejected or deferred; **Activate / Retry / Cancel** on each row | Marketing Manager |
+
+Each row shows **one status** (Sold, Reserved, Promoting, Activation failed, Available, Rejected, Deferred or Needs decision) and a one-line **next action** (channel · stated cost). At **120+ days** the next action is *Escalate · Cost not set*: the brief gives no cost or form for it, so the list offers **Review** (open the vehicle page) instead of one-click Activate. The seed keeps only a few 120+ vehicles (6).
 
 Every role can open every view; the role only decides the default view and whether row actions appear (Dealer Admin and Marketing Manager can act; Sales Manager sees Ready read-only and decides reject/defer on the vehicle page). Button states come from the existing rules (`evaluateRecommendationDecision`, `canRetryOrCancelCampaign`), computed by the mock API. The old `/sales-health` and `/promote` routes redirect to the matching view (`next.config.ts`).
 
@@ -111,7 +113,7 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 
 ## Testing
 
-`npm test` runs **103 Vitest unit tests** covering:
+`npm test` runs **107 Vitest unit tests** covering:
 
 - Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
 - Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer

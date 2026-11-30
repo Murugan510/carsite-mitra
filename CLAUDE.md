@@ -63,7 +63,7 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
   | At risk (`at-risk`)         | In stock, 60+ days, incl. reserved / rejected / deferred         | Sales Manager     |
   | Ready to promote (`ready`)  | Available, 60+ days, recommendation not rejected / deferred      | Marketing Manager |
 
-  Every role can open every view. Row actions (Activate / Retry / Cancel) appear only in the Ready view and only for roles with those permissions; enabled state comes from the API's `canActivate` (via `evaluateRecommendationDecision`). At risk and Ready rows show a one-line "why flagged" (`explainVehicleFlag`). `/sales-health`, `/promote` and `/campaign-opportunities` are 307 redirects in `next.config.ts`.
+  Every role can open every view. Row actions (Activate / Retry / Cancel) appear only in the Ready view and only for roles with those permissions; enabled state comes from the API's `canActivate` (via `evaluateRecommendationDecision`). Each row shows one status and a one-line next action, both from pure functions in `features/inventory/utils/row-display.ts`; the full "why flagged" explanation is on the vehicle page only. **120+ days:** the list shows *Escalate · Cost not set* and a **Review** link instead of one-click Activate (the user's decision; the cost and form stay unspecified). The seed keeps only a few 120+ vehicles. `/sales-health`, `/promote` and `/campaign-opportunities` are 307 redirects in `next.config.ts`.
 - **Insights** shows aggregates only. Per-campaign outcome (sample data, not causal) is on the Campaigns detail card.
 
 - A vehicle can have **multiple recommendations and multiple campaigns**.

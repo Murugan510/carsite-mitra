@@ -17,7 +17,6 @@ import {
 } from "@/lib/rules/permissions";
 import {
   evaluateRecommendationDecision,
-  explainVehicleFlag,
   hasPendingFailedActivation,
 } from "@/lib/rules/recommendation";
 import type { Campaign, Vehicle } from "@/types/domain";
@@ -83,7 +82,7 @@ export function isInStockView(item: VehicleListItem, view: StockView): boolean {
 /**
  * Pure server-side Stock query over the complete dataset:
  * enforces module, view and dealership access; enriches derived fields
- * (ageing, explanation, eligibility for the requesting role); filters by view
+ * (ageing, eligibility for the requesting role); filters by view
  * and criteria; sorts; paginates.
  */
 export function queryVehiclesInDb(
@@ -161,15 +160,6 @@ export function queryVehiclesInDb(
         hasActiveCampaign,
         recommendationStatus: rec?.status ?? null,
       }),
-      flagExplanation: (({ flagged, headline, detail }) => ({ flagged, headline, detail }))(
-        explainVehicleFlag({
-          daysInStock,
-          status: v.status,
-          hasActiveCampaign,
-          recommendationStatus: rec?.status ?? null,
-          hasPreviousCampaigns: vehicleCampaigns.length > 0,
-        }),
-      ),
       recommendationId: rec?.id ?? null,
       recommendationStatus: rec?.status ?? null,
       campaignId: latestCampaign?.id ?? null,

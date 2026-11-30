@@ -134,7 +134,6 @@ describe("Stock views (former Risks and Promote pages)", () => {
     expect(res.items.some((i) => i.id === db.vehicles[0].id)).toBe(false);
     expect(res.total).toBe(res.facets.viewCounts["at-risk"]);
     expect(res.items.every((i) => i.daysInStock >= 60 && i.status !== "sold")).toBe(true);
-    expect(res.items.every((i) => i.flagExplanation.headline.length > 0)).toBe(true);
     expect(
       res.items.filter((i) => i.ageingCategory === "120+").every((i) => i.dailyCostEur === null),
     ).toBe(true);
@@ -190,7 +189,7 @@ describe("Stock views (former Risks and Promote pages)", () => {
         vehicleId: target.id,
         recommendationId: target.recommendationId!,
         decision: "reject",
-        role: "sales_manager",
+        role: "dealer_admin",
         note: "Pricing review first",
       },
       now,

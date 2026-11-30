@@ -76,8 +76,6 @@ export type VehicleListItem = {
   recommendedActionLabel: string;
   dailyCostEur: number | null;
   requiresAttention: boolean;
-  /** Plain-language explanation from `explainVehicleFlag`. */
-  flagExplanation: { flagged: boolean; headline: string; detail: string };
   recommendationId: string | null;
   recommendationStatus: RecommendationStatus | null;
   /** Active campaign if any, otherwise the most recent one. */

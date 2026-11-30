@@ -44,10 +44,11 @@ const DEALERSHIP_TARGET_COUNTS: Record<string, number> = {
  * Ensures every ageing band is populated.
  */
 const DAY_BANDS: readonly { weight: number; min: number; max: number }[] = [
-  { weight: 0.55, min: 0, max: 59 },
-  { weight: 0.2, min: 60, max: 89 },
-  { weight: 0.14, min: 90, max: 119 },
-  { weight: 0.11, min: 120, max: 200 },
+  { weight: 0.58, min: 0, max: 59 },
+  { weight: 0.22, min: 60, max: 89 },
+  { weight: 0.17, min: 90, max: 119 },
+  // Kept small: the 120+ intervention's cost and form are unspecified, so only a few examples.
+  { weight: 0.03, min: 120, max: 200 },
 ];
 
 /** Boundary ages placed on the first vehicles so the thresholds are visible in the demo. */

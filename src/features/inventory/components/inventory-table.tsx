@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Megaphone, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Megaphone, RotateCw, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,10 +12,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AGEING_BG_CLASS } from "@/lib/ageing-styles";
-import { formatDailyCost, formatDate, formatDays, formatEur } from "@/lib/format";
+import { formatDate, formatDays, formatEur } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { RecommendationStatus, VehicleStatus } from "@/types/domain";
 import type { InventorySortField, SortOrder, StockView, VehicleListItem } from "@/types/inventory";
+
+import { getNextAction, getRowStatus, type RowStatusTone } from "../utils/row-display";
 
 /** Row actions, only provided in the Ready to promote view for roles that may act. */
 export type StockRowActions = {
@@ -35,23 +36,12 @@ type Props = {
   actions?: StockRowActions;
 };
 
-const STATUS_BADGE: Record<
-  VehicleStatus,
-  { label: string; variant: "default" | "secondary" | "outline" }
-> = {
-  available: { label: "Available", variant: "outline" },
-  reserved: { label: "Reserved", variant: "secondary" },
-  sold: { label: "Sold", variant: "default" },
-};
-
-const DECISION_BADGE: Record<
-  RecommendationStatus,
-  { label: string; variant: "default" | "secondary" | "outline" | "destructive" }
-> = {
-  pending: { label: "Awaiting decision", variant: "secondary" },
-  activated: { label: "Activated", variant: "default" },
-  deferred: { label: "Deferred", variant: "outline" },
-  rejected: { label: "Rejected", variant: "destructive" },
+const STATUS_TONE_CLASS: Record<RowStatusTone, string> = {
+  neutral: "",
+  muted: "bg-muted text-muted-foreground",
+  attention: "border-warning/40 bg-warning/10 text-warning-foreground",
+  positive: "border-ageing-1/40 bg-ageing-1/10 text-ageing-1",
+  negative: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
 function SortableHeader({
@@ -140,38 +130,36 @@ function CardSortControl({
   );
 }
 
-function StatusBadges({ item, view }: { item: VehicleListItem; view: StockView }) {
-  const statusMeta = STATUS_BADGE[item.status];
-  const decisionMeta =
-    view !== "all" && item.recommendationStatus ? DECISION_BADGE[item.recommendationStatus] : null;
+/** One status per row; the vehicle page shows vehicle, decision and campaign separately. */
+function RowStatusBadge({ item }: { item: VehicleListItem }) {
+  const { label, tone } = getRowStatus(item);
   return (
-    <>
-      <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-      {decisionMeta && <Badge variant={decisionMeta.variant}>{decisionMeta.label}</Badge>}
-      {item.campaignStatus === "active" && <Badge variant="outline">Campaign active</Badge>}
-      {item.campaignStatus === "activation_failed" && (
-        <Badge variant="destructive">Activation failed</Badge>
-      )}
-    </>
+    <Badge variant="outline" className={STATUS_TONE_CLASS[tone]}>
+      {label}
+    </Badge>
   );
 }
 
-function NextAction({ item, view }: { item: VehicleListItem; view: StockView }) {
+/** Channel and stated cost on one line. 120+ is shown as an escalation with no invented cost. */
+function NextActionCell({ item }: { item: VehicleListItem }) {
+  const next = getNextAction(item);
+  if (next.escalation) {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm"
+        title="The brief does not state the form or cost of the 120+ day intervention. Open the vehicle to decide."
+      >
+        <TriangleAlert className="size-3.5 text-ageing-4" aria-hidden />
+        <span className="font-medium text-ageing-4">{next.label}</span>
+        <span className="text-xs text-muted-foreground">· {next.cost}</span>
+      </span>
+    );
+  }
   return (
-    <div className="space-y-0.5 text-xs">
-      <p className="text-sm text-foreground">{item.recommendedActionLabel}</p>
-      <p className={cn("text-muted-foreground tabular-nums", item.dailyCostEur === null && "italic")}>
-        {formatDailyCost(item.dailyCostEur, {
-          noPromotion: item.recommendedAction === "standard_monitoring",
-        })}
-      </p>
-      {view !== "all" && (
-        <p className="pt-1 text-muted-foreground">
-          <span className="font-medium text-foreground">{item.flagExplanation.headline}.</span>{" "}
-          {item.flagExplanation.detail}
-        </p>
-      )}
-    </div>
+    <span className="text-sm">
+      {next.label}
+      <span className="text-xs text-muted-foreground tabular-nums"> · {next.cost}</span>
+    </span>
   );
 }
 
@@ -196,6 +184,18 @@ function RowActionButtons({ item, actions }: { item: VehicleListItem; actions: S
       </Button>
     ) : null;
   }
+  if (getNextAction(item).escalation) {
+    // 120+ has no stated cost or process, so it is decided on the vehicle page, not in one click.
+    return (
+      <Link
+        href={`/inventory/${item.id}`}
+        className="inline-flex h-7 items-center gap-1 rounded-lg border border-input px-2.5 text-xs font-medium hover:bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <TriangleAlert className="size-3.5 text-ageing-4" aria-hidden />
+        Review
+      </Link>
+    );
+  }
   return (
     <Button size="sm" disabled={!item.canActivate || actions.isMutating} onClick={() => actions.onActivate(item)}>
       <Megaphone className="size-3.5" aria-hidden />
@@ -216,7 +216,7 @@ function InspectLink({ id }: { id: string }) {
 }
 
 /** Compact card list for widths where the full table would need horizontal scrolling. */
-function InventoryCardList({ items, view, actions }: Pick<Props, "items" | "view" | "actions">) {
+function InventoryCardList({ items, actions }: Pick<Props, "items" | "actions">) {
   return (
     <ul className="divide-y rounded-xl border bg-card xl:hidden" aria-label="Vehicles">
       {items.map((item) => (
@@ -242,9 +242,9 @@ function InventoryCardList({ items, view, actions }: Pick<Props, "items" | "view
               {formatDays(item.daysInStock)}
             </span>
             <span>Added {formatDate(item.dateAdded)}</span>
-            <StatusBadges item={item} view={view} />
+            <RowStatusBadge item={item} />
           </div>
-          <NextAction item={item} view={view} />
+          <NextActionCell item={item} />
           {actions && (
             <div className="flex items-center gap-2 pt-1">
               <RowActionButtons item={item} actions={actions} />
@@ -263,7 +263,7 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
   return (
     <>
       <CardSortControl sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
-      <InventoryCardList items={items} view={view} actions={actions} />
+      <InventoryCardList items={items} actions={actions} />
       <div className="hidden rounded-xl border bg-card xl:block">
         <Table>
           <TableHeader>
@@ -277,7 +277,7 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
               )}
               <SortableHeader label="Days in stock" field="daysInStock" activeField={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} align="right" />
               <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col">{view === "all" ? "Recommended next action" : "Next action · why flagged"}</TableHead>
+              <TableHead scope="col">Next action</TableHead>
               <TableHead scope="col" className="text-right">
                 {actions ? "Actions" : <span className="sr-only">Actions</span>}
               </TableHead>
@@ -310,12 +310,10 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
                   </span>
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadges item={item} view={view} />
-                  </div>
+                  <RowStatusBadge item={item} />
                 </TableCell>
-                <TableCell className={cn("whitespace-normal", view !== "all" && "max-w-sm")}>
-                  <NextAction item={item} view={view} />
+                <TableCell>
+                  <NextActionCell item={item} />
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1">
