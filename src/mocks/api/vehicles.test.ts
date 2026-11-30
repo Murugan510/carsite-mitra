@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_INVENTORY_PARAMS } from "@/features/inventory/utils/search-params";
+import { MockApiError } from "@/lib/mock-api";
+import { getDaysInStock } from "@/lib/rules/ageing";
+import { assessOlderModelRisk } from "@/lib/rules/older-model";
 
 import { createSeed } from "../seed/create-seed";
+import {
+  cancelCampaignInDb,
+  decideRecommendationInDb,
+  getVehicleDetailInDb,
+  retryCampaignInDb,
+} from "./vehicle-detail";
 import { markVehicleSoldInDb, queryVehiclesInDb } from "./vehicles";
 
 const now = new Date(2026, 10, 29, 12);
@@ -111,5 +120,163 @@ describe("markVehicleSoldInDb", () => {
 
     markVehicleSoldInDb(db, db.vehicles[0].id, now);
     expect(() => markVehicleSoldInDb(db, db.vehicles[0].id, now)).toThrow(/already sold/);
+  });
+});
+
+describe("Stock views (former Risks and Promote pages)", () => {
+  const all = (view: "at-risk" | "ready", db = createSeed(now)) =>
+    queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, view, limit: 50 }, now);
+
+  it("at-risk: in stock, 60+ days (59/60 boundary), incl. reserved; never sold", () => {
+    const db = createSeed(now);
+    const res = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, view: "at-risk", limit: 50 }, now);
+    // Boundary vehicle 0 is 59 days, boundary vehicle 1 is 60 days.
+    expect(res.items.some((i) => i.id === db.vehicles[0].id)).toBe(false);
+    expect(res.total).toBe(res.facets.viewCounts["at-risk"]);
+    expect(res.items.every((i) => i.daysInStock >= 60 && i.status !== "sold")).toBe(true);
+    expect(res.items.every((i) => i.flagExplanation.headline.length > 0)).toBe(true);
+    expect(
+      res.items.filter((i) => i.ageingCategory === "120+").every((i) => i.dailyCostEur === null),
+    ).toBe(true);
+
+    const reserved = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, view: "at-risk", status: "reserved", limit: 50 },
+      now,
+    );
+    expect(reserved.total).toBeGreaterThan(0);
+    expect(reserved.items.every((i) => i.status === "reserved")).toBe(true);
+
+    const pending = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, view: "at-risk", recommendationStatus: "pending", limit: 50 },
+      now,
+    );
+    expect(pending.items.every((i) => i.recommendationStatus === "pending")).toBe(true);
+
+    const target = res.items[0];
+    markVehicleSoldInDb(db, target.id, now);
+    expect(all("at-risk", db).items.some((i) => i.id === target.id)).toBe(false);
+  });
+
+  it("ready: available, 60+ days, not rejected/deferred; a rejection removes the vehicle", () => {
+    const db = createSeed(now);
+    const before = all("ready", db);
+    expect(before.total).toBeGreaterThan(0);
+    expect(before.items.every((i) => i.status === "available" && i.daysInStock >= 60)).toBe(true);
+    expect(
+      before.items.every(
+        (i) => i.recommendationStatus !== "rejected" && i.recommendationStatus !== "deferred",
+      ),
+    ).toBe(true);
+
+    // Older Model alone never puts a vehicle in the queue.
+    const youngOlderIds = new Set(
+      db.vehicles
+        .filter(
+          (v) =>
+            getDaysInStock(v.dateAdded, now) < 60 &&
+            assessOlderModelRisk(v.manufacturingYear, now).isOlderModel,
+        )
+        .map((v) => v.id),
+    );
+    expect(youngOlderIds.size).toBeGreaterThan(0);
+    expect(before.items.some((i) => youngOlderIds.has(i.id))).toBe(false);
+
+    const target = before.items.find((i) => i.recommendationStatus === "pending")!;
+    decideRecommendationInDb(
+      db,
+      {
+        vehicleId: target.id,
+        recommendationId: target.recommendationId!,
+        decision: "reject",
+        role: "sales_manager",
+        note: "Pricing review first",
+      },
+      now,
+    );
+    expect(all("ready", db).items.some((i) => i.id === target.id)).toBe(false);
+    // Still visible in At risk, with its decision shown.
+    const atRisk = all("at-risk", db).items.find((i) => i.id === target.id);
+    expect(atRisk?.recommendationStatus).toBe("rejected");
+  });
+
+  it("computes canActivate for the requesting role with the same rule as the API", () => {
+    const db = createSeed(now);
+    const mkt = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, role: "marketing_manager", view: "ready", limit: 50 },
+      now,
+    );
+    const sales = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", view: "ready", limit: 50 },
+      now,
+    );
+    expect(mkt.facets.dealerships).toHaveLength(3);
+    expect(mkt.items.some((i) => i.canActivate)).toBe(true);
+    expect(sales.items.every((i) => !i.canActivate)).toBe(true);
+    // Vehicles with an active campaign stay in the queue but cannot be activated again.
+    expect(
+      mkt.items.filter((i) => i.campaignStatus === "active").every((i) => !i.canActivate),
+    ).toBe(true);
+  });
+
+  it("supports activate -> failed -> retry -> cancel for Marketing Manager from the Ready view", () => {
+    const db = createSeed(now);
+    const res = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, role: "marketing_manager", view: "ready", limit: 50 },
+      now,
+    );
+    const target = res.items.find((i) => i.canActivate && i.campaignStatus === null)!;
+
+    expect(() =>
+      decideRecommendationInDb(
+        db,
+        {
+          vehicleId: target.id,
+          recommendationId: target.recommendationId!,
+          decision: "activate",
+          role: "marketing_manager",
+          simulateFailure: true,
+        },
+        now,
+      ),
+    ).toThrow(MockApiError);
+
+    const failedRow = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, role: "marketing_manager", view: "ready", limit: 50 },
+      now,
+    ).items.find((i) => i.id === target.id)!;
+    expect(failedRow.campaignStatus).toBe("activation_failed");
+    expect(failedRow.canActivate).toBe(false);
+
+    const retried = retryCampaignInDb(
+      db,
+      { campaignId: failedRow.campaignId!, role: "marketing_manager" },
+      now,
+    );
+    expect(retried.campaigns[0].status).toBe("active");
+
+    const cancelled = cancelCampaignInDb(
+      db,
+      { campaignId: failedRow.campaignId!, role: "marketing_manager" },
+      now,
+    );
+    expect(cancelled.campaigns[0].status).toBe("cancelled");
+    expect(getVehicleDetailInDb(db, target.id, now, "marketing_manager").vehicle.id).toBe(target.id);
+  });
+
+  it("returns 403 for an out-of-scope dealership in any view", () => {
+    const db = createSeed(now);
+    expect(() =>
+      queryVehiclesInDb(
+        db,
+        { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", view: "at-risk", dealershipId: "wfd" },
+        now,
+      ),
+    ).toThrow(MockApiError);
   });
 });

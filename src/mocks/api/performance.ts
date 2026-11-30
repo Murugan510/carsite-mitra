@@ -206,11 +206,5 @@ export function getPerformanceOverview(
 ): Promise<PerformanceOverview> {
   return mockResponse(buildPerformanceOverview(getDb(), new Date(), role));
 }
-
-/** Mock handler for `GET /api/campaigns/{id}/performance`. */
-export function getCampaignPerformanceDetail(
-  campaignId: string,
-  role: UserRole = "dealer_admin",
-): Promise<CampaignPerformanceDetail> {
-  return mockResponse(getCampaignPerformanceDetailInDb(getDb(), campaignId, new Date(), role));
-}
+// Per-campaign outcome is served as part of `GET /api/campaigns/{id}` (see campaigns.ts),
+// which calls `getCampaignPerformanceDetailInDb`, so the UI has one campaign detail request.

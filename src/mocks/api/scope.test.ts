@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_CAMPAIGN_PARAMS } from "@/features/campaigns/utils/search-params";
 import { DEFAULT_INVENTORY_PARAMS } from "@/features/inventory/utils/search-params";
-import { DEFAULT_SALES_HEALTH_CRITERIA } from "@/features/sales-health/utils/search-params";
 import { MockApiError } from "@/lib/mock-api";
 import { vehicleDetailKeys } from "@/lib/query-keys";
 import { canAccessRoute } from "@/lib/rules/permissions";
@@ -11,7 +10,6 @@ import { createSeed } from "../seed/create-seed";
 import { getCampaignDetailInDb, queryCampaignsInDb } from "./campaigns";
 import { buildDashboardOverview } from "./dashboard";
 import { buildPerformanceOverview, getCampaignPerformanceDetailInDb } from "./performance";
-import { querySalesHealthInDb } from "./sales-health";
 import {
   cancelCampaignInDb,
   decideRecommendationInDb,
@@ -24,7 +22,7 @@ import { queryVehiclesInDb } from "./vehicles";
 const now = new Date(2026, 10, 29, 12);
 
 describe("cross-module dealership scope", () => {
-  it("restricts Sales Manager to HSR Layout across Dashboard, Inventory, Campaigns, Performance, and Sales Health", () => {
+  it("restricts Sales Manager to HSR Layout across Dashboard, Inventory, Campaigns, Performance, and every Stock view", () => {
     const db = createSeed(now);
 
     const dashboard = buildDashboardOverview(db, now, "sales_manager");
@@ -53,13 +51,15 @@ describe("cross-module dealership scope", () => {
     expect(performance.campaigns.every((c) => c.dealershipId === "hsr")).toBe(true);
     expect(performance.summary.activeCampaigns).toBe(dashboard.totals.activeCampaigns);
 
-    const salesHealth = querySalesHealthInDb(
-      db,
-      { role: "sales_manager", ...DEFAULT_SALES_HEALTH_CRITERIA, limit: 50 },
-      now,
-    );
-    expect(salesHealth.facets.dealerships.map((d) => d.id)).toEqual(["hsr"]);
-    expect(salesHealth.items.every((i) => i.dealershipId === "hsr")).toBe(true);
+    for (const view of ["at-risk", "ready"] as const) {
+      const res = queryVehiclesInDb(
+        db,
+        { ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", view, limit: 50 },
+        now,
+      );
+      expect(res.facets.dealerships.map((d) => d.id)).toEqual(["hsr"]);
+      expect(res.items.every((i) => i.dealershipId === "hsr")).toBe(true);
+    }
   });
 
   it("throws 403 when Sales Manager queries an unassigned dealership or accesses/mutates out-of-scope records", () => {

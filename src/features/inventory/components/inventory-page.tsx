@@ -1,6 +1,6 @@
 "use client";
 
-import { CarFront, RotateCw } from "lucide-react";
+import { AlertCircle, CarFront, RotateCw, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -10,20 +10,32 @@ import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
 import { useDemoRole } from "@/lib/demo-role";
 import { MockApiError } from "@/lib/mock-api";
-import { isDealershipInScope } from "@/lib/rules/permissions";
-import type { InventoryPageSize, InventoryQueryParams, InventorySortField } from "@/types/inventory";
+import {
+  canActivateCampaign,
+  canRetryOrCancelCampaign,
+  getStockViews,
+  isDealershipInScope,
+} from "@/lib/rules/permissions";
+import type {
+  InventoryPageSize,
+  InventoryQueryParams,
+  InventorySortField,
+  StockView,
+} from "@/types/inventory";
 
 import { useInventoryQuery } from "../hooks/use-inventory-query";
+import { useStockActions } from "../hooks/use-stock-actions";
 import {
   buildInventorySearchParams,
   DEFAULT_INVENTORY_PARAMS,
   hasActiveInventoryFilters,
   parseInventorySearchParams,
 } from "../utils/search-params";
-import { InventoryFilters } from "./inventory-filters";
+import { InventoryFilters, type InventoryFilterPatch } from "./inventory-filters";
 import { InventoryPagination } from "./inventory-pagination";
 import { InventorySkeleton } from "./inventory-skeleton";
-import { InventoryTable } from "./inventory-table";
+import { InventoryTable, type StockRowActions } from "./inventory-table";
+import { STOCK_VIEW_META, StockViewTabs } from "./stock-view-tabs";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -71,15 +83,39 @@ export function InventoryPage() {
   }, [role, params.dealershipId]);
 
   const { data, error, isPending, isFetching, refetch } = useInventoryQuery(params);
+  const stockActions = useStockActions();
 
   const activeFilters = hasActiveInventoryFilters(params);
   const isForbidden = error instanceof MockApiError && error.status === 403;
+  const views = getStockViews(role);
 
-  const handleFilterChange = (
-    patch: Partial<
-      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "olderModel" | "make">
-    >,
-  ) => {
+  // Row actions appear only in the promotion queue, and only for roles that can act there.
+  const canActInReadyView = canActivateCampaign(role) || canRetryOrCancelCampaign(role);
+  const rowActions: StockRowActions | undefined =
+    params.view === "ready" && canActInReadyView
+      ? {
+          canManageCampaigns: canRetryOrCancelCampaign(role),
+          isMutating: stockActions.isMutating,
+          onActivate: stockActions.activate,
+          onRetry: stockActions.retry,
+          onCancel: stockActions.cancel,
+        }
+      : undefined;
+
+  const handleViewChange = (view: StockView) => {
+    stockActions.clearError();
+    // Filters that only make sense in one view are dropped when switching.
+    updateUrl({
+      ...params,
+      view,
+      status: view === "ready" || (view === "at-risk" && params.status === "sold") ? undefined : params.status,
+      recommendationStatus: view === "at-risk" ? params.recommendationStatus : undefined,
+      ageingCategory: view !== "all" && params.ageingCategory === "0-59" ? undefined : params.ageingCategory,
+      page: 1,
+    });
+  };
+
+  const handleFilterChange = (patch: InventoryFilterPatch) => {
     updateUrl({ ...params, ...patch, page: 1 });
   };
 
@@ -87,6 +123,8 @@ export function InventoryPage() {
     setSearchInput("");
     updateUrl({
       ...DEFAULT_INVENTORY_PARAMS,
+      role: params.role,
+      view: params.view,
       sortBy: params.sortBy,
       sortOrder: params.sortOrder,
       limit: params.limit,
@@ -130,11 +168,38 @@ export function InventoryPage() {
     <>
       <PageHeader
         title="Stock"
-        description="Search, filter and sort vehicles across HSR Layout, Whitefield and Indiranagar."
+        description={STOCK_VIEW_META[params.view].description}
         actions={headerActions}
       />
 
       <div className="space-y-4">
+        <StockViewTabs
+          views={views}
+          active={params.view}
+          counts={data?.facets.viewCounts}
+          onChange={handleViewChange}
+        />
+
+        {stockActions.error && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+          >
+            <span className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {stockActions.error.message}
+            </span>
+            <button
+              type="button"
+              onClick={stockActions.clearError}
+              aria-label="Dismiss error"
+              className="rounded-md p-0.5 outline-none hover:bg-destructive/10 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+        )}
+
         <InventoryFilters
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
@@ -168,11 +233,19 @@ export function InventoryPage() {
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={CarFront}
-            title={activeFilters ? "No matching vehicles" : "No vehicles in inventory"}
+            title={
+              activeFilters
+                ? "No matching vehicles"
+                : params.view === "all"
+                  ? "No vehicles in stock"
+                  : `No vehicles in “${STOCK_VIEW_META[params.view].label}”`
+            }
             description={
               activeFilters
                 ? "Try adjusting your search or filter criteria."
-                : "The inventory service returned zero vehicles."
+                : params.view === "all"
+                  ? "The inventory service returned zero in-stock vehicles."
+                  : "Nothing currently matches this view."
             }
             action={
               activeFilters ? (
@@ -186,9 +259,11 @@ export function InventoryPage() {
           <>
             <InventoryTable
               items={data.items}
+              view={params.view}
               sortBy={params.sortBy}
               sortOrder={params.sortOrder}
               onSortChange={handleSortChange}
+              actions={rowActions}
             />
             <InventoryPagination
               page={data.page}

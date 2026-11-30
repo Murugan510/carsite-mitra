@@ -1,7 +1,7 @@
 "use client";
 
-import { BarChart3, RotateCw } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, BarChart3, RotateCw } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -9,25 +9,23 @@ import { QueryErrorState } from "@/components/shared/query-error-state";
 import { Button } from "@/components/ui/button";
 import { useDemoRole } from "@/lib/demo-role";
 import { formatTime } from "@/lib/format";
-import { getRoleLabel } from "@/lib/rules/permissions";
+import { canAccessModule, getRoleLabel } from "@/lib/rules/permissions";
 
-import {
-  useCampaignPerformanceDetailQuery,
-  usePerformanceOverviewQuery,
-} from "../hooks/use-performance";
+import { usePerformanceOverviewQuery } from "../hooks/use-performance";
 import { CampaignFunnelSection } from "./campaign-funnel-section";
-import { CampaignPerformanceList } from "./campaign-performance-list";
 import { ChannelPerformanceTable } from "./channel-performance-table";
 import { DealershipPerformanceTable } from "./dealership-performance-table";
 import { PerformanceSkeleton } from "./performance-skeleton";
 import { PerformanceSummarySection } from "./performance-summary";
 
+/**
+ * Insights = aggregate outcome indicators only (summary, funnel, by dealership, by channel).
+ * The per-campaign list and each campaign's outcome live in Campaigns, so the same
+ * campaign list is not shown twice.
+ */
 export function PerformancePage() {
   const { role } = useDemoRole();
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
-
   const { data, error, isPending, isFetching, refetch } = usePerformanceOverviewQuery();
-  const detailQuery = useCampaignPerformanceDetailQuery(selectedCampaignId);
 
   const headerActions = (
     <>
@@ -45,14 +43,14 @@ export function PerformancePage() {
     <>
       <PageHeader
         title="Insights"
-        description={`Campaign activity and demo outcome indicators · Viewing as ${getRoleLabel(role)}.`}
+        description={`Aggregate campaign outcomes (sample data) · Viewing as ${getRoleLabel(role)}.`}
         actions={headerActions}
       />
 
       {isPending ? (
         <>
           <span className="sr-only" role="status">
-            Loading performance analytics…
+            Loading insights…
           </span>
           <PerformanceSkeleton />
         </>
@@ -67,7 +65,7 @@ export function PerformancePage() {
         <EmptyState
           icon={BarChart3}
           title="No campaign data yet"
-          description="Activate a campaign from Promote or a vehicle’s detail page to start tracking indicators."
+          description="Activate a campaign from Stock (Ready to promote) or a vehicle’s page to start tracking indicators."
         />
       ) : (
         <div className="space-y-6">
@@ -84,18 +82,19 @@ export function PerformancePage() {
             </div>
           </div>
 
-          <CampaignPerformanceList
-            campaigns={data.campaigns}
-            selectedCampaignId={selectedCampaignId}
-            detail={detailQuery.data}
-            isDetailPending={detailQuery.isPending}
-            detailError={detailQuery.error}
-            onSelectCampaign={(id) =>
-              setSelectedCampaignId((prev) => (prev === id ? null : id))
-            }
-            onCloseDetail={() => setSelectedCampaignId(null)}
-            onRetryDetail={() => detailQuery.refetch()}
-          />
+          {canAccessModule(role, "/campaigns") && (
+            <p className="text-sm text-muted-foreground">
+              Looking for a single campaign?{" "}
+              <Link
+                href="/campaigns"
+                className="inline-flex items-center gap-1 font-medium text-primary hover:underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                Open Campaigns
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Link>{" "}
+              for each campaign’s history and outcome.
+            </p>
+          )}
         </div>
       )}
     </>

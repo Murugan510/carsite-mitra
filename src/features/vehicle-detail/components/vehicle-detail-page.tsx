@@ -101,9 +101,9 @@ export function VehicleDetailPage({ vehicleId }: Props) {
 
   const isNotFound = error instanceof MockApiError && error.status === 404;
   const isForbidden = error instanceof MockApiError && error.status === 403;
-  const fallbackHref = role === "marketing_manager" ? "/promote" : "/inventory";
-  const fallbackLabel =
-    role === "marketing_manager" ? "Back to Promote" : "Back to stock";
+  // Every role reaches vehicles from Stock; the role's default view opens automatically.
+  const fallbackHref = "/inventory";
+  const fallbackLabel = "Back to stock";
 
   const backLink = (
     <Link
@@ -145,7 +145,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               href={fallbackHref}
               className="inline-flex h-8 items-center rounded-lg border border-input bg-background px-3 text-xs font-medium hover:bg-muted"
             >
-              {role === "marketing_manager" ? "Return to Promote" : "Return to inventory"}
+              Return to stock
             </Link>
           }
         />

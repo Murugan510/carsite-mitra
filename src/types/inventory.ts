@@ -4,6 +4,7 @@ import type {
   Dealership,
   IsoDate,
   OlderModelRiskStatus,
+  RecommendationStatus,
   RecommendedAction,
   UserRole,
   VehicleCategory,
@@ -28,12 +29,22 @@ export type InventorySortField =
 
 export type SortOrder = "asc" | "desc";
 
+/**
+ * Stock list views (one list, role-aware):
+ * - `all`: every in-stock vehicle (sold only via the status filter)
+ * - `at-risk`: in-stock vehicles aged 60+ days, incl. reserved / rejected / deferred
+ * - `ready`: available, 60+ days, recommendation not rejected/deferred (promotion queue)
+ */
+export type StockView = "all" | "at-risk" | "ready";
+
 export type InventoryQueryParams = {
   role?: UserRole;
+  view: StockView;
   search: string;
   dealershipId?: string;
   status?: VehicleStatus;
   ageingCategory?: AgeingCategory;
+  recommendationStatus?: RecommendationStatus;
   olderModel?: OlderModelRiskStatus;
   make?: string;
   sortBy: InventorySortField;
@@ -65,12 +76,24 @@ export type VehicleListItem = {
   recommendedActionLabel: string;
   dailyCostEur: number | null;
   requiresAttention: boolean;
+  /** Plain-language explanation from `explainVehicleFlag`. */
+  flagExplanation: { flagged: boolean; headline: string; detail: string };
+  recommendationId: string | null;
+  recommendationStatus: RecommendationStatus | null;
+  /** Active campaign if any, otherwise the most recent one. */
+  campaignId: string | null;
   campaignStatus: CampaignStatus | null;
+  /** Whether the *requesting role* may activate now (same rule as the API). */
+  canActivate: boolean;
 };
 
 export type InventoryFacets = {
   dealerships: Dealership[];
   makes: string[];
+  /** Views the requesting role may use, in display order. */
+  views: StockView[];
+  /** Per-view totals within the role's scope, before other filters (tab badges). */
+  viewCounts: Record<StockView, number>;
 };
 
 export type VehicleListResponse = PaginatedResponse<VehicleListItem> & {

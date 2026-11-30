@@ -5,7 +5,6 @@ import { Suspense, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
-import { MobileSalesHealthLink } from "./mobile-sales-health-link";
 import { NavLinks } from "./nav-links";
 import { RoleSwitcher } from "./role-switcher";
 import { RouteGuard } from "./route-guard";
@@ -54,9 +53,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border bg-card/95 px-4 py-3 backdrop-blur md:h-14 md:flex-row md:items-center md:justify-between md:px-8 md:py-0">
           <div className="flex items-center justify-between gap-2 md:hidden">
             <Brand />
-            <Suspense fallback={null}>
-              <MobileSalesHealthLink />
-            </Suspense>
           </div>
           <p className="hidden text-sm text-muted-foreground md:flex md:items-center md:gap-2">
             <span className="font-medium text-foreground">Dealer group</span>

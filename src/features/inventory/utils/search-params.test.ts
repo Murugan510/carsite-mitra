@@ -19,6 +19,7 @@ describe("parseInventorySearchParams", () => {
       ),
     );
     expect(parsed).toEqual({
+      ...DEFAULT_INVENTORY_PARAMS,
       search: "Creta",
       dealershipId: "hsr",
       status: "reserved",
@@ -38,6 +39,27 @@ describe("parseInventorySearchParams", () => {
       ),
     );
     expect(parsed).toEqual(DEFAULT_INVENTORY_PARAMS);
+  });
+});
+
+describe("stock view param", () => {
+  it("opens each role on its default view and keeps an explicit view", () => {
+    const empty = new URLSearchParams();
+    expect(parseInventorySearchParams(empty, "dealer_admin").view).toBe("all");
+    expect(parseInventorySearchParams(empty, "sales_manager").view).toBe("at-risk");
+    expect(parseInventorySearchParams(empty, "marketing_manager").view).toBe("ready");
+    expect(parseInventorySearchParams(new URLSearchParams("view=ready"), "sales_manager").view).toBe(
+      "ready",
+    );
+    expect(parseInventorySearchParams(new URLSearchParams("view=bogus"), "sales_manager").view).toBe(
+      "at-risk",
+    );
+  });
+
+  it("omits the view from the URL only when it is the role's default", () => {
+    const base = { ...DEFAULT_INVENTORY_PARAMS, role: "marketing_manager" as const };
+    expect(buildInventorySearchParams({ ...base, view: "ready" }).toString()).toBe("");
+    expect(buildInventorySearchParams({ ...base, view: "at-risk" }).toString()).toBe("view=at-risk");
   });
 });
 

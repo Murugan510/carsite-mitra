@@ -72,7 +72,8 @@ export function DashboardPage() {
                 items={data.attentionQueue}
                 total={data.totals.requiringAttention}
                 reservedBlockedCount={data.totals.reservedBlockedCount}
-                showStockLink={canAccessModule(role, "/inventory")}
+                // The attention queue is a subset of "Ready to promote" for every role.
+                stockHref="/inventory?view=ready"
               />
             </div>
           </div>

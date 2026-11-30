@@ -6,7 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDailyCost, formatDate, formatTime } from "@/lib/format";
+import {
+  formatCampaignDuration,
+  formatDailyCost,
+  formatDate,
+  formatEur,
+  formatNumber,
+  formatTime,
+} from "@/lib/format";
 import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
 import type { CampaignDetail } from "@/types/campaigns";
 import type { CampaignHistoryRecord, UserRole } from "@/types/domain";
@@ -114,7 +121,43 @@ export function CampaignDetailCard({
               </div>
             </div>
 
-            <ol className="space-y-2">
+            <section aria-label="Campaign outcome" className="space-y-2">
+              <h3 className="text-xs font-medium text-muted-foreground">
+                Outcome <span className="font-normal">(sample data, not causal)</span>
+              </h3>
+              <dl className="grid gap-3 rounded-lg border bg-background p-3 text-xs sm:grid-cols-4">
+                <div>
+                  <dt className="text-muted-foreground">Days active</dt>
+                  <dd className="font-medium tabular-nums">
+                    {formatCampaignDuration(detail.performance.daysActive)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Spend to date</dt>
+                  <dd className="font-medium tabular-nums">
+                    {formatEur(detail.performance.funnel.campaignSpendEur)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Enquiries</dt>
+                  <dd className="font-medium tabular-nums">
+                    {formatNumber(detail.performance.funnel.enquiries)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Result</dt>
+                  <dd className="font-medium">
+                    {detail.performance.soldAfterActivation
+                      ? `Sold ${detail.performance.daysToSale ?? 0}d after activation`
+                      : detail.item.status === "active"
+                        ? "Running"
+                        : "Not sold"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <ol className="space-y-2" aria-label="Campaign history">
               {detail.history.map((event) => (
                 <li
                   key={event.id}

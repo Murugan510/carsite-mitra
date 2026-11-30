@@ -15,6 +15,7 @@ import type {
 import type { Campaign, CampaignType, UserRole } from "@/types/domain";
 
 import { getDb, type MockDb } from "../db";
+import { getCampaignPerformanceDetailInDb } from "./performance";
 
 function getRuleMeta(type: CampaignType) {
   const rule = AGEING_RULES.find((r) => r.action === type);
@@ -181,7 +182,10 @@ export function getCampaignDetailInDb(
     .filter((h) => h.campaignId === campaign.id)
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 
-  return { item, history };
+  // Per-campaign outcome lives on the campaign detail (Insights shows aggregates only).
+  const performance = getCampaignPerformanceDetailInDb(db, campaign.id, now, role).item;
+
+  return { item, history, performance };
 }
 
 export function getCampaigns(params: CampaignQueryParams): Promise<CampaignListResponse> {

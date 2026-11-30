@@ -8,6 +8,7 @@ import type {
   VehicleStatus,
 } from "./domain";
 import type { PaginatedResponse, SortOrder } from "./inventory";
+import type { CampaignPerformanceItem } from "./performance";
 
 export type CampaignPageSize = 10 | 20 | 50;
 
@@ -73,4 +74,6 @@ export type CampaignListResponse = PaginatedResponse<CampaignListItem> & {
 export type CampaignDetail = {
   item: CampaignListItem;
   history: CampaignHistoryRecord[];
+  /** Outcome indicators for this campaign (sample/demo data), shown only here, not in Insights. */
+  performance: CampaignPerformanceItem;
 };

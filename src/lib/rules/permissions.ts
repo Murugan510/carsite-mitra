@@ -1,4 +1,5 @@
 import type { UserRole } from "@/types/domain";
+import type { StockView } from "@/types/inventory";
 
 export type RoleInfo = {
   role: UserRole;
@@ -99,14 +100,14 @@ const ALL_ROLES: readonly UserRole[] = ["dealer_admin", "sales_manager", "market
  * Proposed demo module access per role (single source of truth).
  * Used by navigation, the route guard, role switching and the mock list APIs,
  * so hiding a link is never the only control.
- * - `/inventory/[id]` (vehicle detail) is open to all roles: Marketing reaches it from
- *   Promote. The vehicle-detail API still enforces dealership scope.
+ * - Stock (`/inventory`) is open to every role; *which views* a role sees is
+ *   controlled by `STOCK_VIEWS` below.
+ * - Legacy routes `/sales-health`, `/promote`, `/campaign-opportunities` are redirects in next.config.ts
+ *   into Stock views, so they are not modules.
  */
 export const MODULE_ACCESS = {
   "/dashboard": ALL_ROLES,
-  "/inventory": ["dealer_admin", "sales_manager"],
-  "/sales-health": ["dealer_admin", "sales_manager"],
-  "/promote": ["dealer_admin", "marketing_manager"],
+  "/inventory": ALL_ROLES,
   "/campaigns": ["dealer_admin", "marketing_manager"],
   "/performance": ALL_ROLES,
 } as const satisfies Record<string, readonly UserRole[]>;
@@ -117,12 +118,43 @@ export function canAccessModule(role: UserRole, appModule: AppModule): boolean {
   return (MODULE_ACCESS[appModule] as readonly UserRole[]).includes(role);
 }
 
+/**
+ * Stock views per role, in display order, plus the view each role opens on.
+ * Every role sees every view (read access); the role decides the default view, and
+ * the action permissions above decide whether row actions appear.
+ * - Dealer Admin opens on All stock.
+ * - Sales Manager opens on At risk (decides reject / defer on the vehicle page).
+ * - Marketing Manager opens on Ready to promote (activates, retries, cancels).
+ */
+const ALL_STOCK_VIEWS: readonly StockView[] = ["all", "at-risk", "ready"];
+
+export const STOCK_VIEWS: Record<UserRole, readonly StockView[]> = {
+  dealer_admin: ALL_STOCK_VIEWS,
+  sales_manager: ALL_STOCK_VIEWS,
+  marketing_manager: ALL_STOCK_VIEWS,
+};
+
+const DEFAULT_STOCK_VIEW: Record<UserRole, StockView> = {
+  dealer_admin: "all",
+  sales_manager: "at-risk",
+  marketing_manager: "ready",
+};
+
+export function getStockViews(role: UserRole): readonly StockView[] {
+  return STOCK_VIEWS[role];
+}
+
+export function getDefaultStockView(role: UserRole): StockView {
+  return DEFAULT_STOCK_VIEW[role];
+}
+
+export function canUseStockView(role: UserRole, view: StockView): boolean {
+  return STOCK_VIEWS[role].includes(view);
+}
+
 /** Route-level guard for direct URL navigation and role switching. */
 export function canAccessRoute(role: UserRole, pathname: string): boolean {
   if (pathname.startsWith("/inventory/")) return true; // vehicle detail, scope enforced by API
-  if (pathname === "/campaign-opportunities" || pathname.startsWith("/campaign-opportunities/")) {
-    return canAccessModule(role, "/promote"); // legacy redirect to /promote
-  }
   const matched = (Object.keys(MODULE_ACCESS) as AppModule[]).find(
     (m) => pathname === m || pathname.startsWith(`${m}/`),
   );

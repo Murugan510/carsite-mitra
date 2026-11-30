@@ -1,15 +1,29 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
-import { getAgeingRule, getDaysInStock, requiresAttention } from "@/lib/rules/ageing";
+import {
+  getAgeingRule,
+  getDaysInStock,
+  isInStock,
+  PROMOTION_THRESHOLD_DAYS,
+  requiresAttention,
+} from "@/lib/rules/ageing";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import {
   canAccessModule,
+  canUseStockView,
   getAllowedDealershipIds,
   getRoleLabel,
+  getStockViews,
   isDealershipInScope,
 } from "@/lib/rules/permissions";
-import type { CampaignStatus, Vehicle } from "@/types/domain";
+import {
+  evaluateRecommendationDecision,
+  explainVehicleFlag,
+  hasPendingFailedActivation,
+} from "@/lib/rules/recommendation";
+import type { Campaign, Vehicle } from "@/types/domain";
 import type {
   InventoryQueryParams,
+  StockView,
   VehicleListItem,
   VehicleListResponse,
 } from "@/types/inventory";
@@ -20,27 +34,6 @@ export type MarkVehicleSoldResult = {
   vehicle: Vehicle;
   stoppedCampaignIds: string[];
 };
-
-function getLatestCampaignStatusByVehicle(db: MockDb): Map<string, CampaignStatus> {
-  const latest = new Map<string, { status: CampaignStatus; createdAt: string }>();
-  for (const c of db.campaigns) {
-    const existing = latest.get(c.vehicleId);
-    if (!existing) {
-      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
-      continue;
-    }
-    if (c.status === "active" && existing.status !== "active") {
-      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
-    } else if (existing.status !== "active" && c.createdAt >= existing.createdAt) {
-      latest.set(c.vehicleId, { status: c.status, createdAt: c.createdAt });
-    }
-  }
-  const result = new Map<string, CampaignStatus>();
-  for (const [vehicleId, entry] of latest) {
-    result.set(vehicleId, entry.status);
-  }
-  return result;
-}
 
 function compareItems(
   a: VehicleListItem,
@@ -64,8 +57,34 @@ function compareItems(
 }
 
 /**
- * Pure server-side inventory query over the complete dataset:
- * enriches derived fields, filters, sorts, and paginates.
+ * Which vehicles belong to each Stock view (before user filters).
+ * - all: in stock (sold only when explicitly filtered by status)
+ * - at-risk: in stock and past the first promotion threshold (incl. reserved/rejected/deferred)
+ * - ready: available, past the threshold, recommendation not rejected/deferred
+ *   (same set the former Promote page used)
+ */
+export function isInStockView(item: VehicleListItem, view: StockView): boolean {
+  switch (view) {
+    case "all":
+      return isInStock(item.status);
+    case "at-risk":
+      return isInStock(item.status) && item.daysInStock >= PROMOTION_THRESHOLD_DAYS;
+    case "ready":
+      return (
+        item.status === "available" &&
+        item.daysInStock >= PROMOTION_THRESHOLD_DAYS &&
+        item.recommendationId !== null &&
+        item.recommendationStatus !== "rejected" &&
+        item.recommendationStatus !== "deferred"
+      );
+  }
+}
+
+/**
+ * Pure server-side Stock query over the complete dataset:
+ * enforces module, view and dealership access; enriches derived fields
+ * (ageing, explanation, eligibility for the requesting role); filters by view
+ * and criteria; sorts; paginates.
  */
 export function queryVehiclesInDb(
   db: MockDb,
@@ -73,8 +92,12 @@ export function queryVehiclesInDb(
   now: Date = new Date(),
 ): VehicleListResponse {
   const role = params.role ?? "dealer_admin";
+  const view = params.view ?? "all";
   if (!canAccessModule(role, "/inventory")) {
     throw new MockApiError(`${getRoleLabel(role)} does not have access to the stock list.`, 403);
+  }
+  if (!canUseStockView(role, view)) {
+    throw new MockApiError(`${getRoleLabel(role)} does not have access to this stock view.`, 403);
   }
   if (params.dealershipId && !isDealershipInScope(role, params.dealershipId)) {
     throw new MockApiError(
@@ -88,19 +111,27 @@ export function queryVehiclesInDb(
     ? db.dealerships.filter((d) => allowedIds.includes(d.id))
     : [...db.dealerships];
   const dealershipName = new Map(db.dealerships.map((d) => [d.id, d.name]));
-  const activeVehicleIds = new Set(
-    db.campaigns.filter((c) => c.status === "active").map((c) => c.vehicleId),
-  );
-  const campaignStatusByVehicle = getLatestCampaignStatusByVehicle(db);
-  const recStatusByVehicle = new Map(db.recommendations.map((r) => [r.vehicleId, r.status]));
+  const recByVehicle = new Map(db.recommendations.map((r) => [r.vehicleId, r]));
+  const campaignsByVehicle = new Map<string, Campaign[]>();
+  for (const c of db.campaigns) {
+    const list = campaignsByVehicle.get(c.vehicleId) ?? [];
+    list.push(c);
+    campaignsByVehicle.set(c.vehicleId, list);
+  }
 
   const scopedVehicles = db.vehicles.filter((v) => isDealershipInScope(role, v.dealershipId));
 
   const enriched: VehicleListItem[] = scopedVehicles.map((v) => {
     const daysInStock = getDaysInStock(v.dateAdded, now);
     const rule = getAgeingRule(daysInStock);
-    const hasActiveCampaign = activeVehicleIds.has(v.id);
     const olderModel = assessOlderModelRisk(v.manufacturingYear, now);
+    const rec = recByVehicle.get(v.id) ?? null;
+    const vehicleCampaigns = [...(campaignsByVehicle.get(v.id) ?? [])].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    );
+    const activeCampaign = vehicleCampaigns.find((c) => c.status === "active");
+    const latestCampaign = activeCampaign ?? vehicleCampaigns[0] ?? null;
+    const hasActiveCampaign = Boolean(activeCampaign);
 
     return {
       id: v.id,
@@ -128,18 +159,55 @@ export function queryVehiclesInDb(
         status: v.status,
         daysInStock,
         hasActiveCampaign,
-        recommendationStatus: recStatusByVehicle.get(v.id) ?? null,
+        recommendationStatus: rec?.status ?? null,
       }),
-      campaignStatus: campaignStatusByVehicle.get(v.id) ?? null,
+      flagExplanation: (({ flagged, headline, detail }) => ({ flagged, headline, detail }))(
+        explainVehicleFlag({
+          daysInStock,
+          status: v.status,
+          hasActiveCampaign,
+          recommendationStatus: rec?.status ?? null,
+          hasPreviousCampaigns: vehicleCampaigns.length > 0,
+        }),
+      ),
+      recommendationId: rec?.id ?? null,
+      recommendationStatus: rec?.status ?? null,
+      campaignId: latestCampaign?.id ?? null,
+      campaignStatus: latestCampaign?.status ?? null,
+      canActivate: rec
+        ? evaluateRecommendationDecision({
+            vehicleStatus: v.status,
+            daysInStock,
+            hasActiveCampaign,
+            recommendationStatus: rec.status,
+            decision: "activate",
+            role,
+            hasFailedActivation: hasPendingFailedActivation(rec, vehicleCampaigns),
+          }).allowed
+        : false,
     };
   });
 
+  const viewCounts: Record<StockView, number> = {
+    all: enriched.filter((i) => isInStockView(i, "all")).length,
+    "at-risk": enriched.filter((i) => isInStockView(i, "at-risk")).length,
+    ready: enriched.filter((i) => isInStockView(i, "ready")).length,
+  };
+
   const search = params.search.trim().toLowerCase();
   const filtered = enriched.filter((item) => {
+    // Sold vehicles are outside every view; the "all" view exposes them only via status=sold.
+    if (view === "all" && params.status === "sold") {
+      if (item.status !== "sold") return false;
+    } else {
+      if (!isInStockView(item, view)) return false;
+      if (params.status && item.status !== params.status) return false;
+    }
     if (params.dealershipId && item.dealershipId !== params.dealershipId) return false;
-    // Default view = current stock (available + reserved); sold vehicles only via the status filter.
-    if (params.status ? item.status !== params.status : item.status === "sold") return false;
     if (params.ageingCategory && item.ageingCategory !== params.ageingCategory) return false;
+    if (params.recommendationStatus && item.recommendationStatus !== params.recommendationStatus) {
+      return false;
+    }
     if (params.olderModel && item.olderModelStatus !== params.olderModel) return false;
     if (params.make && item.make !== params.make) return false;
     if (search) {
@@ -173,6 +241,8 @@ export function queryVehiclesInDb(
     facets: {
       dealerships: scopedDealerships,
       makes,
+      views: [...getStockViews(role)],
+      viewCounts,
     },
   };
 }

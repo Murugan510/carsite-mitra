@@ -60,11 +60,29 @@ describe("campaigns mock API", () => {
     expect(afterCancel.item.status).toBe("cancelled");
     expect(afterCancel.history[0].type).toBe("cancelled");
 
+    // Campaign detail carries its own outcome (Insights shows aggregates only)
+    expect(afterCancel.performance.campaignId).toBe(failed.id);
+    expect(afterCancel.performance.status).toBe("cancelled");
+
     // Daily spend only includes active campaigns (cancelled/stopped/failed excluded)
     const afterSummary = queryCampaignsInDb(db, DEFAULT_CAMPAIGN_PARAMS, later).summary;
     const expectedActiveSpend = db.campaigns
       .filter((c) => c.status === "active")
       .reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0);
     expect(afterSummary.activeDailySpendEur).toBe(expectedActiveSpend);
+  });
+
+  it("includes outcome for a sold campaign and a failed activation in the campaign detail", () => {
+    const db = createSeed(now);
+
+    const stopped = db.campaigns.find((c) => c.status === "stopped")!;
+    const soldDetail = getCampaignDetailInDb(db, stopped.id, now);
+    expect(soldDetail.performance.soldAfterActivation).toBe(true);
+    expect(soldDetail.performance.daysToSale).not.toBeNull();
+
+    const failed = db.campaigns.find((c) => c.status === "activation_failed")!;
+    const failedDetail = getCampaignDetailInDb(db, failed.id, now);
+    expect(failedDetail.performance.daysActive).toBeNull();
+    expect(failedDetail.performance.funnel.campaignSpendEur).toBe(0);
   });
 });

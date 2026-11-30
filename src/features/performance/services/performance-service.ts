@@ -1,17 +1,8 @@
-import {
-  getCampaignPerformanceDetail as mockGetCampaignPerformanceDetail,
-  getPerformanceOverview as mockGetPerformanceOverview,
-} from "@/mocks/api/performance";
+import { getPerformanceOverview as mockGetPerformanceOverview } from "@/mocks/api/performance";
 import type { UserRole } from "@/types/domain";
-import type { CampaignPerformanceDetail, PerformanceOverview } from "@/types/performance";
+import type { PerformanceOverview } from "@/types/performance";
 
+/** `GET /api/performance/campaigns` — aggregate indicators only. */
 export function getPerformanceOverview(role: UserRole): Promise<PerformanceOverview> {
   return mockGetPerformanceOverview(role);
-}
-
-export function getCampaignPerformanceDetail(
-  campaignId: string,
-  role: UserRole,
-): Promise<CampaignPerformanceDetail> {
-  return mockGetCampaignPerformanceDetail(campaignId, role);
 }

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CAMPAIGN_PARAMS } from "@/features/campaigns/utils/search-params";
 import { DEFAULT_INVENTORY_PARAMS } from "@/features/inventory/utils/search-params";
-import { DEFAULT_SALES_HEALTH_CRITERIA } from "@/features/sales-health/utils/search-params";
 
 import {
   campaignKeys,
@@ -11,7 +10,6 @@ import {
   inventoryKeys,
   performanceKeys,
   invalidateAfterCampaignOrVehicleChange,
-  salesHealthKeys,
   vehicleDetailKeys,
 } from "./query-keys";
 
@@ -21,11 +19,11 @@ describe("invalidateAfterCampaignOrVehicleChange", () => {
     const spy = vi.spyOn(client, "invalidateQueries");
 
     invalidateAfterCampaignOrVehicleChange(client);
-    expect(spy).toHaveBeenCalledTimes(7);
+    expect(spy).toHaveBeenCalledTimes(5);
 
     spy.mockClear();
     invalidateAfterCampaignOrVehicleChange(client, [vehicleDetailKeys.all]);
-    expect(spy).toHaveBeenCalledTimes(6);
+    expect(spy).toHaveBeenCalledTimes(4);
     expect(spy).not.toHaveBeenCalledWith({ queryKey: vehicleDetailKeys.all });
   });
 });
@@ -65,10 +63,11 @@ describe("role-scoped query keys", () => {
       performanceKeys.campaign("cmp-001", "dealer_admin"),
     );
 
+    // Stock views share one list key factory; the view is part of the key.
     expect(
-      salesHealthKeys.list({ ...DEFAULT_SALES_HEALTH_CRITERIA, role: "sales_manager" }),
+      inventoryKeys.list({ ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", view: "at-risk" }),
     ).not.toEqual(
-      salesHealthKeys.list({ ...DEFAULT_SALES_HEALTH_CRITERIA, role: "marketing_manager" }),
+      inventoryKeys.list({ ...DEFAULT_INVENTORY_PARAMS, role: "sales_manager", view: "ready" }),
     );
   });
 });

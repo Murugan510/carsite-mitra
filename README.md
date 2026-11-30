@@ -22,22 +22,30 @@ The **Demo role** selector in the header switches between Dealer Admin, Sales Ma
 | Question | Where |
 | --- | --- |
 | 1. What vehicles do I have in stock? | **Dashboard** totals and **Stock** list (search, filter, sort, paginate) |
-| 2. Which are becoming difficult to sell? | Ageing bands on the Dashboard; **Risks** lists every in-stock vehicle aged 60+ days |
+| 2. Which are becoming difficult to sell? | Ageing bands on the Dashboard; Stock's **At risk** view lists every in-stock vehicle aged 60+ days with why it's flagged |
 | 3. Which need immediate attention? | Dashboard **Needs attention** queue: available, 60+ days, no active campaign, no recorded decision |
-| 4. What marketing action should I take? | Rule-based recommendation with channel and stated cost on the vehicle page and in **Promote** |
-| 5. Is the action improving likelihood of sale? | **Insights**: campaign outcomes with sample data, explicitly *not* causal |
+| 4. What marketing action should I take? | Rule-based recommendation with channel and stated cost on the vehicle page and in Stock's **Ready to promote** view |
+| 5. Is the action improving likelihood of sale? | **Insights** (aggregates) and the outcome block on each campaign in **Campaigns**: sample data, explicitly *not* causal |
 
 ## Modules and roles
 
 | Module (route) | Purpose | Dealer Admin | Sales Manager | Marketing Manager |
 | --- | --- | :-: | :-: | :-: |
 | Dashboard (`/dashboard`) | Stock, average age, ageing bands, attention queue, active campaigns | ✓ | ✓ | ✓ |
-| Stock (`/inventory`) | Server-side search/filter/sort/pagination (10/20/50) | ✓ | ✓ | |
+| Stock (`/inventory`) | One vehicle list with role-aware views (below); server-side search/filter/sort/pagination (10/20/50) | ✓ | ✓ | ✓ |
 | Vehicle page (`/inventory/[id]`) | History, why flagged, recommendation, activate/reject/defer, campaign status | ✓ | ✓ | ✓ |
-| Risks (`/sales-health`) | Every 60+ day vehicle with its flag explanation and decision status | ✓ | ✓ | |
-| Promote (`/promote`) | Marketing workspace: promotion-ready vehicles, activate, retry | ✓ | | ✓ |
-| Campaigns (`/campaigns`) | Campaign list, history, retry and cancel | ✓ | | ✓ |
-| Insights (`/performance`) | Campaign outcomes and sample funnel (illustrative only) | ✓ | ✓ | ✓ |
+| Campaigns (`/campaigns`) | Campaign list, history, outcome (sample data), retry and cancel | ✓ | | ✓ |
+| Insights (`/performance`) | Aggregate campaign indicators and sample funnel (illustrative only) | ✓ | ✓ | ✓ |
+
+### Stock views (`/inventory?view=`)
+
+| View | Vehicles shown | Opens first for |
+| --- | --- | --- |
+| All stock (`all`) | Everything in stock; sold only via the status filter | Dealer Admin |
+| At risk (`at-risk`) | In stock, 60+ days, including reserved, rejected and deferred, each with a one-line "why flagged" | Sales Manager |
+| Ready to promote (`ready`) | Available, 60+ days, recommendation not rejected or deferred; **Activate / Retry / Cancel** on each row | Marketing Manager |
+
+Every role can open every view; the role only decides the default view and whether row actions appear (Dealer Admin and Marketing Manager can act; Sales Manager sees Ready read-only and decides reject/defer on the vehicle page). Button states come from the existing rules (`evaluateRecommendationDecision`, `canRetryOrCancelCampaign`), computed by the mock API. The old `/sales-health` and `/promote` routes redirect to the matching view (`next.config.ts`).
 
 The roles and this matrix are a **proposed demo policy**; the brief only says users have different responsibilities. Access is defined once (`MODULE_ACCESS` in `src/lib/rules/permissions.ts`) and enforced by the navigation, the route guard **and** the mock API. Dealership scoping (Sales Manager → HSR Layout) is enforced in the mock API.
 
@@ -60,7 +68,7 @@ flowchart LR
 
 - **Feature-based structure:** `src/features/<module>/{components,hooks,services,utils}`; shared UI in `src/components`; shared rules and helpers in `src/lib`; mock backend in `src/mocks`.
 - **Server state:** TanStack Query with role-aware query keys that include every parameter affecting results. After any vehicle, recommendation or campaign mutation, one helper invalidates all affected caches. On success, the mutation response is written straight to the vehicle's cache.
-- **URL state** owns Stock, Risks, Promote and Campaigns criteria. Each feature parses and validates its params in one place, with safe defaults. Text search is debounced (250 ms).
+- **URL state** owns Stock (including the view) and Campaigns criteria. Each feature parses and validates its params in one place, with safe defaults. Text search is debounced (250 ms).
 - **Same rules in UI and "backend":** `evaluateRecommendationDecision` drives disabled states and explanations in the UI *and* the authoritative check in the mock API.
 - **Persistence model:** current-state entities (Vehicle, Recommendation, Campaign) plus append-only `InventoryHistoryRecord` / `CampaignHistoryRecord`. Each mutation updates the entity and appends history in the same call. This is **not** event sourcing.
 
@@ -89,7 +97,7 @@ All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation e
 | Brief scenario | Behaviour |
 | --- | --- |
 | Sold while a campaign is active | Vehicle page → *Mark as sold*: the campaign is stopped, history appended, and the vehicle leaves stock metrics |
-| Vehicle reserved | *Mark as reserved*: activation blocked (409) with an explanation; still counted in stock and Risks |
+| Vehicle reserved | *Mark as reserved*: activation blocked (409) with an explanation; still counted in stock and in the At risk view |
 | Activation fails | Tick *Simulate channel activation failure* → failed campaign persisted; **Retry** is offered and a duplicate activation is blocked |
 | Data delayed / unavailable | Skeletons, error state with retry, "Updated HH:MM" plus manual refresh; a failed request is never shown as zero stock |
 | Dealer declines | Reject or defer with an optional note; recorded with role and time |
@@ -103,11 +111,11 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 
 ## Testing
 
-`npm test` runs **104 Vitest unit tests** covering:
+`npm test` runs **103 Vitest unit tests** covering:
 
 - Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
 - Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer
-- Mock API: full-dataset filter/sort/paginate, dealership scoping, module access (403), sold-stops-campaign, retry/cancel, append-only history, dashboard totals reconciling with dealership and stock-list totals
+- Mock API: full-dataset filter/sort/paginate, Stock views (at risk / ready, 59/60 boundary, reject removes from Ready), dealership scoping, module access (403), sold-stops-campaign, retry/cancel, append-only history, dashboard totals reconciling with dealership and stock-list totals
 - URL param parsing with invalid-value fallbacks, role-aware query keys, and cache invalidation
 
 **Not yet covered** (next steps): component tests (React Testing Library), end-to-end flows (Playwright: stock → vehicle → activate → failure → retry → sold), and automated accessibility checks (axe).

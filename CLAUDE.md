@@ -12,11 +12,10 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
 | ---------------------------------------- | ----------- |
 | Foundation (tooling, domain, mock API)   | done        |
 | App shell + Overview (dashboard)         | done        |
-| Inventory list                           | done        |
+| Stock list (views: all, at risk, ready)  | done        |
 | Vehicle detail + recommendation workflow | done        |
 | Campaigns                                | done        |
-| Performance                              | done        |
-| Sales Health                             | done        |
+| Performance (Insights, aggregates only)  | done        |
 
 ## Development rules
 
@@ -50,13 +49,22 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
   | Label (route)            | Dealer Admin | Sales Manager | Marketing Manager |
   | ------------------------ | :----------: | :-----------: | :---------------: |
   | Dashboard (`/dashboard`) | ✓ | ✓ | ✓ |
-  | Stock (`/inventory`)     | ✓ | ✓ |   |
-  | Risks (`/sales-health`)  | ✓ | ✓ |   |
-  | Promote (`/promote`)     | ✓ |   | ✓ |
+  | Stock (`/inventory`)     | ✓ | ✓ | ✓ |
   | Campaigns (`/campaigns`) | ✓ |   | ✓ |
   | Insights (`/performance`)| ✓ | ✓ | ✓ |
 
   The vehicle page (`/inventory/[id]`) is open to all roles. The API still enforces dealership scope there; the Sales Manager is limited to HSR Layout. Routes keep their original paths; only the labels changed.
+
+- **Stock views** (`?view=`, `STOCK_VIEWS` / `getDefaultStockView` in `permissions.ts`). Risks and Promote are no longer separate pages; they're views of the one Stock list, filtered by the mock API (`isInStockView` in `src/mocks/api/vehicles.ts`):
+
+  | View (`view=`)              | Vehicles                                                        | Default for       |
+  | --------------------------- | --------------------------------------------------------------- | ----------------- |
+  | All stock (`all`)           | In stock; sold only via the status filter                        | Dealer Admin      |
+  | At risk (`at-risk`)         | In stock, 60+ days, incl. reserved / rejected / deferred         | Sales Manager     |
+  | Ready to promote (`ready`)  | Available, 60+ days, recommendation not rejected / deferred      | Marketing Manager |
+
+  Every role can open every view. Row actions (Activate / Retry / Cancel) appear only in the Ready view and only for roles with those permissions; enabled state comes from the API's `canActivate` (via `evaluateRecommendationDecision`). At risk and Ready rows show a one-line "why flagged" (`explainVehicleFlag`). `/sales-health`, `/promote` and `/campaign-opportunities` are 307 redirects in `next.config.ts`.
+- **Insights** shows aggregates only. Per-campaign outcome (sample data, not causal) is on the Campaigns detail card.
 
 - A vehicle can have **multiple recommendations and multiple campaigns**.
 - Inventory history and campaign history are **event-based**, modelled as **current-state entities plus append-only history records**. This is *not* full Event Sourcing:
@@ -104,7 +112,7 @@ src/
     layout/             App shell: sidebar, header, page containers
     shared/             Reusable, domain-agnostic components (EmptyState, StatCard, ...)
   features/
-    <feature>/          dashboard | inventory | sales-health | campaigns | performance
+    <feature>/          dashboard | inventory | vehicle-detail | campaigns | performance
       components/       UI for this feature only
       hooks/            TanStack Query hooks and feature UI hooks (useInventoryQuery, ...)
       services/         Data access: calls the mock API and returns typed data
@@ -141,7 +149,7 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 | State                                                              | Owner                                     |
 | ------------------------------------------------------------------ | ----------------------------------------- |
 | Server / async data                                                | TanStack Query (`useQuery`, `useMutation`) |
-| Inventory search, applied filters, sorting, page, page size        | URL search params                         |
+| Stock view, search, applied filters, sorting, page, page size      | URL search params                         |
 | Temporary local UI state (open dialog, draft filter input, active tab) | `useState`                            |
 
 - Don't copy query data into `useState`. Derive it during render.
@@ -178,8 +186,8 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 - **In stock** means status `available` or `reserved`. Sold vehicles are excluded, including from the Stock list's default view (they're reachable via the status filter).
 - **Days in stock** is the number of whole calendar days from `dateAdded` to today. It's always derived, never stored.
 - **Average days in stock** is the mean days in stock across in-stock vehicles, rounded to one decimal.
-- **Requiring attention** (`requiresAttention` in `src/lib/rules/ageing.ts`) means awaiting a decision: `available`, 60+ days, no active campaign, and the recommendation isn't `rejected` or `deferred`. Dashboard, Stock, Risks and Promote all use this definition.
-- **Ageing vs attention vs eligible:** Risks lists every in-stock vehicle aged 60+ days, including reserved, rejected and deferred ones, with their status shown. "Requiring attention" is the subset above. Activation eligibility is decided by `evaluateRecommendationDecision`.
+- **Requiring attention** (`requiresAttention` in `src/lib/rules/ageing.ts`) means awaiting a decision: `available`, 60+ days, no active campaign, and the recommendation isn't `rejected` or `deferred`. Dashboard and Stock use this definition; it's a subset of the Ready to promote view.
+- **Ageing vs attention vs eligible:** the At risk view lists every in-stock vehicle aged 60+ days, including reserved, rejected and deferred ones, with their status shown. "Requiring attention" is the subset above. Activation eligibility is decided by `evaluateRecommendationDecision`.
 - **Decisions:** *rejected* means declined, so it can't be activated. *Deferred* means postponed, so it can still be activated from the vehicle page. *Reserved* blocks activation (a demo assumption).
 - **Failed activation:** while a recommendation's linked campaign is `activation_failed`, a new activation is blocked (409) and the user is pointed to **Retry**. This prevents duplicate campaign records.
 - **Spend to date** (Insights) = stated daily cost × days active, with a minimum of 1 day. It's elapsed spend, not a planned total, because campaign duration isn't specified.

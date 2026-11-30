@@ -163,8 +163,8 @@ export function isInStock(status: VehicleStatus): boolean {
  * and its recommendation has not been rejected or deferred.
  * - Reserved vehicles are excluded because activation is blocked while reserved.
  * - Rejected/deferred vehicles are excluded because a decision is already recorded;
- *   they still appear in Risks with their decision shown.
- * Shared by Dashboard, Stock, Risks and (via the same exclusions) Promote.
+ *   they still appear in the At risk view with their decision shown.
+ * Shared by Dashboard and Stock; a subset of the Ready to promote view.
  */
 export function requiresAttention(input: {
   status: VehicleStatus;

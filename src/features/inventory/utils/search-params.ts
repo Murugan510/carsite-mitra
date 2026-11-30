@@ -1,18 +1,28 @@
-import type { AgeingCategory, OlderModelRiskStatus, UserRole, VehicleStatus } from "@/types/domain";
+import { canUseStockView, getDefaultStockView } from "@/lib/rules/permissions";
+import type {
+  AgeingCategory,
+  OlderModelRiskStatus,
+  RecommendationStatus,
+  UserRole,
+  VehicleStatus,
+} from "@/types/domain";
 import type {
   InventoryPageSize,
   InventoryQueryParams,
   InventorySortField,
   SortOrder,
+  StockView,
 } from "@/types/inventory";
 
 export const INVENTORY_PAGE_SIZES: readonly InventoryPageSize[] = [10, 20, 50];
 
 export const DEFAULT_INVENTORY_PARAMS: InventoryQueryParams = {
+  view: "all",
   search: "",
   dealershipId: undefined,
   status: undefined,
   ageingCategory: undefined,
+  recommendationStatus: undefined,
   olderModel: undefined,
   make: undefined,
   sortBy: "daysInStock",
@@ -21,7 +31,19 @@ export const DEFAULT_INVENTORY_PARAMS: InventoryQueryParams = {
   limit: 10,
 };
 
+const VALID_VIEWS: readonly StockView[] = ["all", "at-risk", "ready"];
+const VALID_REC_STATUSES: readonly RecommendationStatus[] = [
+  "pending",
+  "activated",
+  "rejected",
+  "deferred",
+];
 const VALID_STATUSES: readonly VehicleStatus[] = ["available", "reserved", "sold"];
+
+/** View a role opens on when the URL has no (or a disallowed) `view`. */
+export function defaultViewFor(role: UserRole | undefined): StockView {
+  return role ? getDefaultStockView(role) : DEFAULT_INVENTORY_PARAMS.view;
+}
 const VALID_AGEING: readonly AgeingCategory[] = ["0-59", "60-89", "90-119", "120+"];
 const VALID_OLDER_MODEL: readonly OlderModelRiskStatus[] = ["older_model", "not_older", "unknown"];
 const VALID_SORT_FIELDS: readonly InventorySortField[] = [
@@ -45,6 +67,15 @@ export function parseInventorySearchParams(
   searchParams: URLSearchParams,
   role?: UserRole,
 ): InventoryQueryParams {
+  const rawView = searchParams.get("view");
+  const view =
+    isOneOf(rawView, VALID_VIEWS) && (!role || canUseStockView(role, rawView))
+      ? rawView
+      : defaultViewFor(role);
+
+  const rawRecStatus = searchParams.get("recommendationStatus");
+  const recommendationStatus = isOneOf(rawRecStatus, VALID_REC_STATUSES) ? rawRecStatus : undefined;
+
   const search = (searchParams.get("search") ?? "").trim();
   const dealershipId = searchParams.get("dealershipId")?.trim() || undefined;
   const make = searchParams.get("make")?.trim() || undefined;
@@ -78,10 +109,12 @@ export function parseInventorySearchParams(
 
   return {
     ...(role ? { role } : {}),
+    view,
     search,
     dealershipId,
     status,
     ageingCategory,
+    recommendationStatus,
     olderModel,
     make,
     sortBy,
@@ -94,10 +127,12 @@ export function parseInventorySearchParams(
 /** Serialize typed inventory query params into a clean URLSearchParams (omitting defaults). */
 export function buildInventorySearchParams(params: InventoryQueryParams): URLSearchParams {
   const next = new URLSearchParams();
+  if (params.view !== defaultViewFor(params.role)) next.set("view", params.view);
   if (params.search.trim()) next.set("search", params.search.trim());
   if (params.dealershipId) next.set("dealershipId", params.dealershipId);
   if (params.status) next.set("status", params.status);
   if (params.ageingCategory) next.set("ageingCategory", params.ageingCategory);
+  if (params.recommendationStatus) next.set("recommendationStatus", params.recommendationStatus);
   if (params.olderModel) next.set("olderModel", params.olderModel);
   if (params.make) next.set("make", params.make);
   if (params.sortBy !== DEFAULT_INVENTORY_PARAMS.sortBy) next.set("sortBy", params.sortBy);
@@ -115,6 +150,7 @@ export function hasActiveInventoryFilters(params: InventoryQueryParams): boolean
       params.dealershipId ||
       params.status ||
       params.ageingCategory ||
+      params.recommendationStatus ||
       params.olderModel ||
       params.make,
   );

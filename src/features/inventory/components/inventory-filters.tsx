@@ -6,8 +6,15 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AGEING_RULES, getAgeingCategoryLabel } from "@/lib/rules/ageing";
 import { cn } from "@/lib/utils";
-import type { AgeingCategory, VehicleStatus } from "@/types/domain";
+import type { AgeingCategory, RecommendationStatus, VehicleStatus } from "@/types/domain";
 import type { InventoryFacets, InventoryQueryParams } from "@/types/inventory";
+
+export type InventoryFilterPatch = Partial<
+  Pick<
+    InventoryQueryParams,
+    "dealershipId" | "status" | "ageingCategory" | "recommendationStatus" | "olderModel" | "make"
+  >
+>;
 
 type Props = {
   searchInput: string;
@@ -15,13 +22,16 @@ type Props = {
   params: InventoryQueryParams;
   facets?: InventoryFacets;
   hasActiveFilters: boolean;
-  onFilterChange: (
-    patch: Partial<
-      Pick<InventoryQueryParams, "dealershipId" | "status" | "ageingCategory" | "olderModel" | "make">
-    >,
-  ) => void;
+  onFilterChange: (patch: InventoryFilterPatch) => void;
   onClearFilters: () => void;
 };
+
+const DECISION_OPTIONS: readonly { value: RecommendationStatus; label: string }[] = [
+  { value: "pending", label: "Awaiting decision" },
+  { value: "activated", label: "Activated" },
+  { value: "deferred", label: "Deferred" },
+  { value: "rejected", label: "Rejected" },
+];
 
 const selectClassName =
   "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -101,26 +111,55 @@ export function InventoryFilters({
           </select>
         </div>
 
-        <div>
-          <label htmlFor="filter-status" className="mb-1 block text-xs font-medium text-muted-foreground">
-            Status
-          </label>
-          <select
-            id="filter-status"
-            value={params.status ?? ""}
-            onChange={(e) =>
-              onFilterChange({
-                status: (e.target.value || undefined) as VehicleStatus | undefined,
-              })
-            }
-            className={selectClassName}
-          >
-            <option value="">In stock (available + reserved)</option>
-            <option value="available">Available</option>
-            <option value="reserved">Reserved</option>
-            <option value="sold">Sold</option>
-          </select>
-        </div>
+        {params.view !== "ready" && (
+          <div>
+            <label htmlFor="filter-status" className="mb-1 block text-xs font-medium text-muted-foreground">
+              Status
+            </label>
+            <select
+              id="filter-status"
+              value={params.status ?? ""}
+              onChange={(e) =>
+                onFilterChange({
+                  status: (e.target.value || undefined) as VehicleStatus | undefined,
+                })
+              }
+              className={selectClassName}
+            >
+              <option value="">In stock (available + reserved)</option>
+              <option value="available">Available</option>
+              <option value="reserved">Reserved</option>
+              {params.view === "all" && <option value="sold">Sold</option>}
+            </select>
+          </div>
+        )}
+
+        {params.view === "at-risk" && (
+          <div>
+            <label htmlFor="filter-decision" className="mb-1 block text-xs font-medium text-muted-foreground">
+              Decision
+            </label>
+            <select
+              id="filter-decision"
+              value={params.recommendationStatus ?? ""}
+              onChange={(e) =>
+                onFilterChange({
+                  recommendationStatus: (e.target.value || undefined) as
+                    | RecommendationStatus
+                    | undefined,
+                })
+              }
+              className={selectClassName}
+            >
+              <option value="">All decisions</option>
+              {DECISION_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label htmlFor="filter-ageing" className="mb-1 block text-xs font-medium text-muted-foreground">
@@ -137,7 +176,7 @@ export function InventoryFilters({
             className={selectClassName}
           >
             <option value="">All bands</option>
-            {AGEING_RULES.map((rule) => (
+            {AGEING_RULES.filter((rule) => params.view === "all" || rule.category !== "0-59").map((rule) => (
               <option key={rule.category} value={rule.category}>
                 {getAgeingCategoryLabel(rule.category)}
               </option>

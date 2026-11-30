@@ -15,7 +15,7 @@ type Props = {
 export function NavLinks({ orientation }: Props) {
   const pathname = usePathname();
   const { role } = useDemoRole();
-  const items = getVisibleNavItems(role, orientation === "bottom" ? "bottom" : "sidebar");
+  const items = getVisibleNavItems(role);
 
   if (orientation === "bottom") {
     return (

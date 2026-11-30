@@ -28,8 +28,8 @@ type Props = {
   items: AttentionItem[];
   total: number;
   reservedBlockedCount?: number;
-  /** Hide the module link for roles that cannot open Stock. */
-  showStockLink?: boolean;
+  /** Stock view that matches this queue for the current role. */
+  stockHref?: string;
 };
 
 function ReservedNotice() {
@@ -45,7 +45,7 @@ export function AttentionQueue({
   items,
   total,
   reservedBlockedCount = 0,
-  showStockLink = true,
+  stockHref = "/inventory",
 }: Props) {
   return (
     <Card className="h-full">
@@ -66,10 +66,10 @@ export function AttentionQueue({
             </>
           )}
         </CardDescription>
-        {showStockLink && (
+        {stockHref && (
           <CardAction>
             <Link
-              href="/inventory"
+              href={stockHref}
               className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-primary transition-colors hover:text-primary/80 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               View stock

@@ -3,18 +3,18 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { CampaignQueryParams } from "@/types/campaigns";
 import type { UserRole } from "@/types/domain";
 import type { InventoryQueryParams } from "@/types/inventory";
-import type { PromoteQueryParams } from "@/types/promote";
-import type { SalesHealthQueryParams } from "@/types/sales-health";
 
 /**
  * Centralised TanStack Query key factories so mutations can invalidate
  * affected views without cross-feature imports.
+ * Every key includes the role (directly or via params) so caches never bleed across roles.
  */
 export const dashboardKeys = {
   all: ["dashboard"] as const,
   overview: (role: UserRole) => [...dashboardKeys.all, "overview", role] as const,
 };
 
+/** Stock list; `params` includes the view (all / at-risk / ready) and the role. */
 export const inventoryKeys = {
   all: ["inventory"] as const,
   list: (params: InventoryQueryParams) => [...inventoryKeys.all, "list", params] as const,
@@ -40,11 +40,6 @@ export const performanceKeys = {
     [...performanceKeys.all, "campaign", campaignId, role] as const,
 };
 
-export const salesHealthKeys = {
-  all: ["sales-health"] as const,
-  list: (params: SalesHealthQueryParams) => [...salesHealthKeys.all, "list", params] as const,
-};
-
 /**
  * Vehicle status, recommendation and campaign mutations affect every module's view of
  * stock, so all server-state caches are invalidated after success *and* failure
@@ -61,16 +56,9 @@ export function invalidateAfterCampaignOrVehicleChange(
     dashboardKeys.all,
     campaignKeys.all,
     performanceKeys.all,
-    salesHealthKeys.all,
-    promoteKeys.all,
   ];
   for (const key of all) {
     if (except.some((e) => e[0] === key[0])) continue;
     void queryClient.invalidateQueries({ queryKey: key });
   }
 }
-
-export const promoteKeys = {
-  all: ["promote"] as const,
-  list: (params: PromoteQueryParams) => [...promoteKeys.all, "list", params] as const,
-};
