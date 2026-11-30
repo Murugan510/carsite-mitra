@@ -4,18 +4,25 @@ import { Suspense, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 
+import { DealerScope } from "./dealer-scope";
 import { MobileBottomNav } from "./mobile-bottom-nav";
 import { NavLinks } from "./nav-links";
 import { RoleSwitcher } from "./role-switcher";
 import { RouteGuard } from "./route-guard";
 
-function Brand() {
+function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <Link
       href="/dashboard"
       className="flex items-center gap-2.5 rounded-lg text-base font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+      <span
+        className={
+          onDark
+            ? "flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+            : "flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+        }
+      >
         <CarFront className="size-4" aria-hidden />
       </span>
       <span>Carsite Mitra</span>
@@ -35,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-5">
-          <Brand />
+          <Brand onDark />
         </div>
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
           <Suspense fallback={null}>
@@ -59,7 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="text-border" aria-hidden>
               ·
             </span>
-            <span>3 Bengaluru dealerships</span>
+            <Suspense fallback={<span>Bengaluru dealerships</span>}>
+              <DealerScope />
+            </Suspense>
           </p>
           <div className="flex items-center justify-between gap-3 md:justify-end">
             <Suspense fallback={null}>

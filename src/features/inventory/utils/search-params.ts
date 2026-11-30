@@ -1,7 +1,6 @@
 import { canUseStockView, getDefaultStockView } from "@/lib/rules/permissions";
 import type {
   AgeingCategory,
-  OlderModelRiskStatus,
   RecommendationStatus,
   UserRole,
   VehicleStatus,
@@ -45,7 +44,6 @@ export function defaultViewFor(role: UserRole | undefined): StockView {
   return role ? getDefaultStockView(role) : DEFAULT_INVENTORY_PARAMS.view;
 }
 const VALID_AGEING: readonly AgeingCategory[] = ["0-59", "60-89", "90-119", "120+"];
-const VALID_OLDER_MODEL: readonly OlderModelRiskStatus[] = ["older_model", "not_older", "unknown"];
 const VALID_SORT_FIELDS: readonly InventorySortField[] = [
   "daysInStock",
   "priceEur",
@@ -86,9 +84,6 @@ export function parseInventorySearchParams(
   const rawAgeing = searchParams.get("ageingCategory");
   const ageingCategory = isOneOf(rawAgeing, VALID_AGEING) ? rawAgeing : undefined;
 
-  const rawOlderModel = searchParams.get("olderModel");
-  const olderModel = isOneOf(rawOlderModel, VALID_OLDER_MODEL) ? rawOlderModel : undefined;
-
   const rawSortBy = searchParams.get("sortBy");
   const sortBy = isOneOf(rawSortBy, VALID_SORT_FIELDS)
     ? rawSortBy
@@ -107,15 +102,17 @@ export function parseInventorySearchParams(
     ? (rawLimit as InventoryPageSize)
     : DEFAULT_INVENTORY_PARAMS.limit;
 
+  // A URL can't filter by something the current view has no control for (same rules as
+  // switching views). `olderModel` stays an API parameter with no UI, so the URL ignores it.
   return {
     ...(role ? { role } : {}),
     view,
     search,
     dealershipId,
-    status,
-    ageingCategory,
-    recommendationStatus,
-    olderModel,
+    status: view === "ready" || (view === "at-risk" && status === "sold") ? undefined : status,
+    ageingCategory: view !== "all" && ageingCategory === "0-59" ? undefined : ageingCategory,
+    recommendationStatus: view === "at-risk" ? recommendationStatus : undefined,
+    olderModel: undefined,
     make,
     sortBy,
     sortOrder,

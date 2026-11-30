@@ -30,12 +30,12 @@ export function NavLinks({ orientation }: Props) {
                 className={cn(
                   "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
                   active
-                    ? "font-semibold text-primary"
+                    ? "bg-muted font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon
-                  className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}
+                  className={cn("size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
                   aria-hidden
                 />
                 <span className="max-w-full truncate">{shortLabel ?? label}</span>

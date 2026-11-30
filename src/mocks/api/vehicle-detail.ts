@@ -19,6 +19,7 @@ import {
   evaluateRecommendationDecision,
   explainVehicleFlag,
   getCampaignTypeForDays,
+  getRetryBlockReason,
   getUpgradeTarget,
   hasPendingFailedActivation,
 } from "@/lib/rules/recommendation";
@@ -282,18 +283,17 @@ export function retryCampaignInDb(
       403,
     );
   }
-  if (vehicle.status === "sold") {
-    throw new MockApiError("Cannot retry campaign: the vehicle has been sold.", 409);
-  }
-  if (vehicle.status === "reserved") {
-    throw new MockApiError(
-      "Cannot retry campaign while the vehicle is reserved for a buyer.",
-      409,
-    );
-  }
-  if (db.campaigns.some((c) => c.vehicleId === vehicle.id && c.status === "active")) {
-    throw new MockApiError("Another campaign is already active for this vehicle.", 409);
-  }
+  const linkedRec = db.recommendations.find(
+    (r) => r.vehicleId === vehicle.id && r.campaignId === campaign.id,
+  );
+  const blockReason = getRetryBlockReason({
+    vehicleStatus: vehicle.status,
+    hasOtherActiveCampaign: db.campaigns.some(
+      (c) => c.vehicleId === vehicle.id && c.status === "active",
+    ),
+    recommendationStatus: linkedRec?.status,
+  });
+  if (blockReason) throw new MockApiError(blockReason, 409);
 
   const nowIso = now.toISOString();
   db.campaignHistory.push({
@@ -383,7 +383,11 @@ export function cancelCampaignInDb(
     (r) => r.vehicleId === campaign.vehicleId && r.campaignId === campaign.id,
   );
   if (rec && rec.status === "activated") {
+    // Back to awaiting a decision: clear the old decision so it isn't shown as current.
     rec.status = "pending";
+    rec.decidedAt = null;
+    rec.decidedByRole = null;
+    rec.decisionNote = null;
   }
 
   return getVehicleDetailInDb(db, campaign.vehicleId, now);

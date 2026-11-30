@@ -9,6 +9,7 @@ import { AGEING_RULES } from "@/lib/rules/ageing";
 import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
 import {
   describeCampaignLifecycle,
+  getRetryBlockReason,
   getUpgradeTarget,
   type CampaignLifecycleKind,
 } from "@/lib/rules/recommendation";
@@ -16,6 +17,7 @@ import type {
   Campaign,
   CampaignHistoryRecord,
   CampaignStatus,
+  Recommendation,
   UserRole,
   VehicleStatus,
 } from "@/types/domain";
@@ -26,6 +28,8 @@ type Props = {
   campaigns: Campaign[];
   history: CampaignHistoryRecord[];
   vehicleStatus?: VehicleStatus;
+  /** Status of the vehicle's recommendation; a rejected one blocks retry. */
+  recommendation?: Pick<Recommendation, "status" | "campaignId"> | null;
   role: UserRole;
   isMutating: boolean;
   onRetry: (campaignId: string) => void;
@@ -73,6 +77,7 @@ export function CampaignStatusCard({
   campaigns,
   history,
   vehicleStatus = "available",
+  recommendation = null,
   role,
   isMutating,
   onRetry,
@@ -115,6 +120,15 @@ export function CampaignStatusCard({
           <ul className="space-y-3">
             {campaigns.map((c) => {
               const badge = CAMPAIGN_BADGE[c.status];
+              const retryBlockedReason =
+                c.status === "activation_failed"
+                  ? getRetryBlockReason({
+                      vehicleStatus,
+                      hasOtherActiveCampaign: campaigns.some((o) => o.status === "active"),
+                      recommendationStatus:
+                        recommendation?.campaignId === c.id ? recommendation.status : null,
+                    })
+                  : null;
               return (
                 <li key={c.id} className="rounded-lg border p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -135,11 +149,11 @@ export function CampaignStatusCard({
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={!canManage || isMutating}
+                          disabled={!canManage || isMutating || retryBlockedReason !== null}
                           title={
                             !canManage
                               ? `${getRoleLabel(role)} cannot retry campaigns`
-                              : undefined
+                              : (retryBlockedReason ?? undefined)
                           }
                           onClick={() => onRetry(c.id)}
                         >

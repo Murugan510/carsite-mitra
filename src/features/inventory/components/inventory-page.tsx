@@ -84,6 +84,11 @@ export function InventoryPage() {
 
   const { data, error, isPending, isFetching, refetch } = useInventoryQuery(params);
   const stockActions = useStockActions();
+  // Errors belong to the role that caused them; clear them on a role switch.
+  useEffect(() => {
+    stockActions.clearError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
 
   const activeFilters = hasActiveInventoryFilters(params);
   const isForbidden = error instanceof MockApiError && error.status === 403;

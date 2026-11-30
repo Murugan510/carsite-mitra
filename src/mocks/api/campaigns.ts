@@ -1,5 +1,6 @@
 import { MockApiError, mockResponse } from "@/lib/mock-api";
 import { AGEING_RULES, getDaysInStock } from "@/lib/rules/ageing";
+import { getRetryBlockReason } from "@/lib/rules/recommendation";
 import {
   canAccessModule,
   getAllowedDealershipIds,
@@ -58,6 +59,18 @@ function toCampaignListItem(
     createdAt: campaign.createdAt,
     activatedAt: campaign.activatedAt,
     endedAt: campaign.endedAt,
+    retryBlockedReason:
+      campaign.status === "activation_failed"
+        ? getRetryBlockReason({
+            vehicleStatus: vehicle.status,
+            hasOtherActiveCampaign: db.campaigns.some(
+              (c) => c.vehicleId === vehicle.id && c.status === "active",
+            ),
+            recommendationStatus: db.recommendations.find(
+              (r) => r.vehicleId === vehicle.id && r.campaignId === campaign.id,
+            )?.status,
+          })
+        : null,
   };
 }
 

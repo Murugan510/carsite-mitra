@@ -848,7 +848,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - [ ] `src/lib/query-keys.ts` (keys, invalidation)
 - [ ] `src/features/inventory/utils/search-params.ts` and `inventory-page.tsx` (URL state incl. view, debounce)
 - [ ] `src/features/inventory/hooks/use-stock-actions.ts` (Ready view row actions)
-- [ ] `src/features/campaigns/components/campaign-detail-card.tsx` (per-campaign Outcome block)
+- [ ] `src/features/campaigns/components/campaign-detail-sheet.tsx` (per-campaign Outcome block, side drawer)
 - [ ] `next.config.ts` (`redirects()` for the retired routes)
 - [ ] `src/features/vehicle-detail/components/recommendation-panel.tsx` and `vehicle-detail-page.tsx`
 

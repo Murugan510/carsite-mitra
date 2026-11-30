@@ -199,6 +199,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               campaigns={data.campaigns}
               history={data.campaignHistory}
               vehicleStatus={data.vehicle.status}
+              recommendation={data.recommendation}
               role={role}
               isMutating={isMutating}
               onRetry={(campaignId) => {

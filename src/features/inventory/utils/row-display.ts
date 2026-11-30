@@ -41,7 +41,7 @@ export type NextAction = {
 };
 
 type NextActionInput = Pick<VehicleListItem, "status" | "ageingCategory" | "dailyCostEur"> &
-  Partial<Pick<VehicleListItem, "upgradeTo">>;
+  Partial<Pick<VehicleListItem, "upgradeTo" | "campaignStatus" | "campaignDailyCostEur">>;
 
 /**
  * Compact recommended action for the list: channel plus stated cost on one line.
@@ -54,10 +54,24 @@ export function getNextAction(item: NextActionInput): NextAction | null {
     const rule = getAgeingRuleByCategory(item.ageingCategory);
     return {
       label: rule.category === "120+" ? "Upgrade to escalated" : `Upgrade to ${rule.channel}`,
-      cost: formatDailyCost(rule.dailyCostEur),
+      cost: rule.dailyCostEur === null ? "Budget set at upgrade" : formatDailyCost(rule.dailyCostEur),
       escalation: false,
       upgrade: true,
     };
+  }
+  // A campaign already exists: the next step is about that campaign, not a new activation.
+  if (item.campaignStatus === "active") {
+    return {
+      label: "Keep promoting",
+      cost:
+        item.ageingCategory === "120+"
+          ? `${formatDailyCost(item.campaignDailyCostEur ?? null)} · entered budget`
+          : formatDailyCost(item.campaignDailyCostEur ?? null),
+      escalation: false,
+    };
+  }
+  if (item.campaignStatus === "activation_failed") {
+    return { label: "Retry activation", cost: "Previous attempt failed", escalation: false };
   }
   if (item.ageingCategory === "120+") {
     return { label: "Escalate", cost: "Budget set at activation", escalation: true };

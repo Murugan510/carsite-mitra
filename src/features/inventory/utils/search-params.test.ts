@@ -82,3 +82,17 @@ describe("buildInventorySearchParams", () => {
     expect(hasActiveInventoryFilters(DEFAULT_INVENTORY_PARAMS)).toBe(false);
   });
 });
+
+describe("URL filters without a control in the current view are ignored", () => {
+  it("drops status in Ready, decision outside At risk, 0–59 outside All, and olderModel", () => {
+    const parse = (qs: string) => parseInventorySearchParams(new URLSearchParams(qs));
+    expect(parse("view=ready&status=reserved").status).toBeUndefined();
+    expect(parse("view=at-risk&status=sold").status).toBeUndefined();
+    expect(parse("view=all&status=sold").status).toBe("sold");
+    expect(parse("view=ready&recommendationStatus=rejected").recommendationStatus).toBeUndefined();
+    expect(parse("view=at-risk&recommendationStatus=rejected").recommendationStatus).toBe("rejected");
+    expect(parse("view=ready&ageingCategory=0-59").ageingCategory).toBeUndefined();
+    expect(parse("olderModel=older_model").olderModel).toBeUndefined();
+    expect(hasActiveInventoryFilters(parse("view=ready&status=reserved"))).toBe(false);
+  });
+});

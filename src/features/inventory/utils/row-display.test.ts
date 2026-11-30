@@ -64,8 +64,8 @@ describe("getNextAction", () => {
         ageingCategory: "120+",
         dailyCostEur: null,
         upgradeTo: "escalated_intervention",
-      })?.label,
-    ).toBe("Upgrade to escalated");
+      }),
+    ).toMatchObject({ label: "Upgrade to escalated", cost: "Budget set at upgrade" });
   });
 
   it("marks 120+ as an escalation whose budget is set at activation", () => {
@@ -74,5 +74,33 @@ describe("getNextAction", () => {
       cost: "Budget set at activation",
       escalation: true,
     });
+  });
+});
+
+describe("getNextAction with an existing campaign", () => {
+  const base = {
+    status: "available" as const,
+    ageingCategory: "60-89" as const,
+    dailyCostEur: 50,
+    upgradeTo: null,
+  };
+  it("shows the running campaign's cost instead of a new activation", () => {
+    expect(
+      getNextAction({ ...base, campaignStatus: "active", campaignDailyCostEur: 50 }),
+    ).toMatchObject({ label: "Keep promoting", cost: "€50/day", escalation: false });
+    expect(
+      getNextAction({
+        ...base,
+        ageingCategory: "120+",
+        dailyCostEur: null,
+        campaignStatus: "active",
+        campaignDailyCostEur: 40,
+      }),
+    ).toMatchObject({ label: "Keep promoting", cost: "€40/day · entered budget", escalation: false });
+  });
+  it("points a failed activation to Retry", () => {
+    expect(getNextAction({ ...base, campaignStatus: "activation_failed" })?.label).toBe(
+      "Retry activation",
+    );
   });
 });

@@ -60,7 +60,8 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        // Selected rows: grey band plus a solid bar on the leading edge, so selection never relies on tint alone.
+        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-selection/70 data-[state=selected]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--primary)]",
         className
       )}
       {...props}

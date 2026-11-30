@@ -14,7 +14,7 @@ export default function Page() {
         <>
           <PageHeader
             title="Campaigns"
-            description="Manage active, failed, cancelled and stopped promotional campaigns across all dealerships."
+            description="Active, failed and ended (cancelled, sold or upgraded) promotional campaigns in your dealerships. Open Details for a campaign's outcome and history."
           />
           <CampaignsSkeleton />
         </>

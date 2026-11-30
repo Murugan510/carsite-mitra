@@ -53,6 +53,29 @@ export function hasPendingFailedActivation(
 }
 
 /**
+ * Why a failed activation cannot be retried right now, or `null` when it can.
+ * Shared by the mock API (authoritative, 409) and every Retry button (disabled + tooltip).
+ * A rejected recommendation is declined, so its failed campaign cannot be revived by retry.
+ */
+export function getRetryBlockReason(input: {
+  vehicleStatus: VehicleStatus;
+  hasOtherActiveCampaign: boolean;
+  recommendationStatus?: RecommendationStatus | null;
+}): string | null {
+  if (input.vehicleStatus === "sold") return "Cannot retry: the vehicle has been sold.";
+  if (input.vehicleStatus === "reserved") {
+    return "Cannot retry while the vehicle is reserved for a buyer.";
+  }
+  if (input.hasOtherActiveCampaign) {
+    return "Another campaign is already active for this vehicle.";
+  }
+  if (input.recommendationStatus === "rejected") {
+    return "The recommendation was rejected, so this activation cannot be retried.";
+  }
+  return null;
+}
+
+/**
  * Derives the vehicle's promotional lifecycle state strictly from existing
  * campaign records and vehicle status — never inferred from vehicle age alone.
  */
@@ -235,6 +258,23 @@ export function evaluateRecommendationDecision(input: {
     return {
       allowed: false,
       reason: "Cannot reject or defer a recommendation after its campaign has been activated.",
+      errorStatus: 409,
+    };
+  }
+
+  // Rejected is a final decline; deferring it would reopen it for activation.
+  if (input.recommendationStatus === "rejected") {
+    return {
+      allowed: false,
+      reason: "Recommendation was already rejected.",
+      errorStatus: 409,
+    };
+  }
+
+  if (input.decision === "defer" && input.recommendationStatus === "deferred") {
+    return {
+      allowed: false,
+      reason: "Recommendation is already deferred.",
       errorStatus: 409,
     };
   }

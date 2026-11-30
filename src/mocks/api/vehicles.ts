@@ -167,6 +167,7 @@ export function queryVehiclesInDb(
       recommendationStatus: rec?.status ?? null,
       campaignId: latestCampaign?.id ?? null,
       campaignStatus: latestCampaign?.status ?? null,
+      campaignDailyCostEur: latestCampaign?.dailyCostEur ?? null,
       upgradeTo:
         activeCampaign && v.status === "available"
           ? getUpgradeTarget(activeCampaign.type, daysInStock)
@@ -294,6 +295,19 @@ export function markVehicleSoldInDb(
         occurredAt: nowIso,
         type: "stopped",
         note: "Stopped automatically when vehicle was sold",
+      });
+    } else if (campaign.vehicleId === vehicle.id && campaign.status === "activation_failed") {
+      // A failed activation can no longer be retried once sold; close it so it stops
+      // counting as an open failure (it never ran, so it has no spend or outcome).
+      campaign.status = "cancelled";
+      campaign.endedAt = nowIso;
+      db.campaignHistory.push({
+        id: `ch-${campaign.id}-${db.campaignHistory.length + 1}`,
+        campaignId: campaign.id,
+        vehicleId: vehicle.id,
+        occurredAt: nowIso,
+        type: "cancelled",
+        note: "Closed automatically: vehicle sold before the failed activation was retried",
       });
     }
   }

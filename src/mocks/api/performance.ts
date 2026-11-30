@@ -86,7 +86,10 @@ function summarizeGroup(items: CampaignPerformanceItem[]) {
   const active = items.filter((i) => i.status === "active");
   // Upgraded campaigns continue in their successor, so counting them here would count
   // the same vehicle twice in the sale-rate denominator. Their spend still counts.
-  const completed = items.filter((i) => i.status === "cancelled" || i.status === "stopped");
+  // Only campaigns that actually ran count: a failed activation closed without retry never did.
+  const completed = items.filter(
+    (i) => (i.status === "cancelled" || i.status === "stopped") && i.activatedAt !== null,
+  );
   const sold = items.filter((i) => i.soldAfterActivation);
   const denominator = active.length + completed.length;
   const daysToSaleValues = sold

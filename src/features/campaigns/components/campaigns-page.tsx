@@ -25,7 +25,7 @@ import {
   hasActiveCampaignFilters,
   parseCampaignSearchParams,
 } from "../utils/search-params";
-import { CampaignDetailCard } from "./campaign-detail-card";
+import { CampaignDetailSheet } from "./campaign-detail-sheet";
 import { CampaignFilters } from "./campaign-filters";
 import { CampaignPagination } from "./campaign-pagination";
 import { CampaignSummaryStats } from "./campaign-summary-stats";
@@ -47,7 +47,9 @@ export function CampaignsPage() {
 
   const [searchInput, setSearchInput] = useState(params.search);
   const [prevUrlSearch, setPrevUrlSearch] = useState(params.search);
+  // The drawer keeps the last campaign id while it animates closed, so its content doesn't flash.
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   if (prevUrlSearch !== params.search) {
     setPrevUrlSearch(params.search);
@@ -84,7 +86,28 @@ export function CampaignsPage() {
   const retryMutation = useRetryCampaignFromListMutation();
   const cancelMutation = useCancelCampaignFromListMutation();
 
+  // A role switch starts fresh: no errors or open drawer from the previous role.
+  const [drawerRole, setDrawerRole] = useState(role);
+  if (drawerRole !== role) {
+    setDrawerRole(role);
+    setIsDetailOpen(false);
+  }
+  useEffect(() => {
+    retryMutation.reset();
+    cancelMutation.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
   const isMutating = retryMutation.isPending || cancelMutation.isPending;
+  // One banner for the latest action only: clear the other mutation's old error first.
+  const retryCampaign = (campaignId: string) => {
+    cancelMutation.reset();
+    retryMutation.mutate({ campaignId, role });
+  };
+  const cancelCampaign = (campaignId: string) => {
+    retryMutation.reset();
+    cancelMutation.mutate({ campaignId, role });
+  };
   const mutationError = retryMutation.error ?? cancelMutation.error ?? null;
   const activeFilters = hasActiveCampaignFilters(params);
   const isForbidden = error instanceof MockApiError && error.status === 403;
@@ -129,7 +152,7 @@ export function CampaignsPage() {
     <>
       <PageHeader
         title="Campaigns"
-        description="Manage active, failed, cancelled and stopped promotional campaigns across all dealerships."
+        description="Active, failed and ended (cancelled, sold or upgraded) promotional campaigns in your dealerships. Open Details for a campaign's outcome and history."
         actions={headerActions}
       />
 
@@ -190,19 +213,6 @@ export function CampaignsPage() {
             onClearFilters={handleClearFilters}
           />
 
-          {selectedCampaignId && (
-            <CampaignDetailCard
-              detail={detailQuery.data}
-              isPending={detailQuery.isPending}
-              error={detailQuery.error}
-              role={role}
-              isMutating={isMutating}
-              onRetryQuery={() => detailQuery.refetch()}
-              onClose={() => setSelectedCampaignId(null)}
-              onRetryCampaign={(campaignId) => retryMutation.mutate({ campaignId, role })}
-              onCancelCampaign={(campaignId) => cancelMutation.mutate({ campaignId, role })}
-            />
-          )}
 
           {data.items.length === 0 ? (
             <EmptyState
@@ -225,17 +235,18 @@ export function CampaignsPage() {
             <div className="space-y-4">
               <CampaignTable
                 items={data.items}
-                selectedCampaignId={selectedCampaignId}
+                selectedCampaignId={isDetailOpen ? selectedCampaignId : null}
                 sortBy={params.sortBy}
                 sortOrder={params.sortOrder}
                 role={role}
                 isMutating={isMutating}
                 onSortChange={handleSortChange}
-                onSelectCampaign={(id) =>
-                  setSelectedCampaignId((prev) => (prev === id ? null : id))
-                }
-                onRetry={(campaignId) => retryMutation.mutate({ campaignId, role })}
-                onCancel={(campaignId) => cancelMutation.mutate({ campaignId, role })}
+                onSelectCampaign={(id) => {
+                  setSelectedCampaignId(id);
+                  setIsDetailOpen(true);
+                }}
+                onRetry={retryCampaign}
+                onCancel={cancelCampaign}
               />
               <CampaignPagination
                 page={data.page}
@@ -250,6 +261,19 @@ export function CampaignsPage() {
           )}
         </div>
       )}
+
+      <CampaignDetailSheet
+        open={isDetailOpen && selectedCampaignId !== null}
+        onOpenChange={setIsDetailOpen}
+        detail={detailQuery.data}
+        isPending={detailQuery.isPending}
+        error={detailQuery.error}
+        role={role}
+        isMutating={isMutating}
+        onRetryQuery={() => detailQuery.refetch()}
+        onRetryCampaign={retryCampaign}
+        onCancelCampaign={cancelCampaign}
+      />
     </>
   );
 }

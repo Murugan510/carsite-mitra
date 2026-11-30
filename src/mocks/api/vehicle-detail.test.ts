@@ -228,6 +228,12 @@ describe("vehicle-detail mock API", () => {
     );
     expect(afterCancel.campaigns[0].status).toBe("cancelled");
     expect(afterCancel.recommendation?.status).toBe("pending");
+    // The old decision is cleared so it isn't shown as the current one.
+    expect(afterCancel.recommendation).toMatchObject({
+      decidedAt: null,
+      decidedByRole: null,
+      decisionNote: null,
+    });
     expect(afterCancel.flagExplanation.flagged).toBe(true);
   });
 });
@@ -322,5 +328,64 @@ describe("campaign type and cost always come from the current band", () => {
     );
     expect(after.campaigns[0]).toMatchObject({ type: "enhanced_tiktok_promotion", dailyCostEur: 100 });
     expect(rec).toMatchObject({ ageingCategory: "90-119", action: "enhanced_tiktok_promotion" });
+  });
+});
+
+describe("failed activations after a later decision or sale", () => {
+  function failActivation(db: ReturnType<typeof createSeed>) {
+    const vehicle = findPendingVehicle(db);
+    const recId = getVehicleDetailInDb(db, vehicle.id, now).recommendation!.id;
+    expect(() =>
+      decideRecommendationInDb(
+        db,
+        {
+          vehicleId: vehicle.id,
+          recommendationId: recId,
+          decision: "activate",
+          role: "marketing_manager",
+          simulateFailure: true,
+        },
+        now,
+      ),
+    ).toThrow();
+    const campaignId = getVehicleDetailInDb(db, vehicle.id, now).campaigns[0].id;
+    return { vehicle, recId, campaignId };
+  }
+
+  it("a rejected recommendation can't be revived by Retry, nor reopened by Defer", () => {
+    const db = createSeed(now);
+    const { vehicle, recId, campaignId } = failActivation(db);
+    decideRecommendationInDb(
+      db,
+      { vehicleId: vehicle.id, recommendationId: recId, decision: "reject", role: "dealer_admin" },
+      now,
+    );
+    expect(() =>
+      retryCampaignInDb(db, { campaignId, role: "marketing_manager" }, now),
+    ).toThrow(/rejected/i);
+    expect(() =>
+      decideRecommendationInDb(
+        db,
+        { vehicleId: vehicle.id, recommendationId: recId, decision: "defer", role: "dealer_admin" },
+        now,
+      ),
+    ).toThrow(/already rejected/i);
+    expect(db.campaigns.find((c) => c.id === campaignId)?.status).toBe("activation_failed");
+  });
+
+  it("selling the vehicle closes its failed activation", () => {
+    const db = createSeed(now);
+    const { vehicle, campaignId } = failActivation(db);
+    updateDemoVehicleStatusInDb(
+      db,
+      { vehicleId: vehicle.id, status: "sold", role: "dealer_admin" },
+      now,
+    );
+    const campaign = db.campaigns.find((c) => c.id === campaignId)!;
+    expect(campaign.status).toBe("cancelled");
+    expect(campaign.activatedAt).toBeNull();
+    expect(
+      db.campaignHistory.filter((h) => h.campaignId === campaignId).at(-1)?.note,
+    ).toMatch(/sold before the failed activation/);
   });
 });

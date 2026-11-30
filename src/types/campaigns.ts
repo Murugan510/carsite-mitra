@@ -50,6 +50,8 @@ export type CampaignListItem = {
   createdAt: IsoDateTime;
   activatedAt: IsoDateTime | null;
   endedAt: IsoDateTime | null;
+  /** For `activation_failed` campaigns: why Retry is refused now, or null when it is allowed. */
+  retryBlockedReason: string | null;
 };
 
 export type CampaignSummary = {

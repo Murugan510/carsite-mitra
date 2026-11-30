@@ -82,6 +82,8 @@ export type VehicleListItem = {
   /** Active campaign if any, otherwise the most recent one. */
   campaignId: string | null;
   campaignStatus: CampaignStatus | null;
+  /** Daily cost of that campaign (an entered budget at 120+). */
+  campaignDailyCostEur: number | null;
   /** Whether the *requesting role* may activate now (same rule as the API). */
   canActivate: boolean;
   /** Set when the active campaign is for a lower band than the vehicle is in now. */

@@ -280,7 +280,12 @@ export function createSeed(now: Date): SeedData {
       (r) => r.vehicleId === candidate.vehicleId && r.campaignId === candidate.id,
     );
     if (linkedRec && linkedRec.status === "activated") {
-      linkedRec.status = "pending";
+      Object.assign(linkedRec, {
+        status: "pending",
+        decidedAt: null,
+        decidedByRole: null,
+        decisionNote: null,
+      });
     }
   }
 
