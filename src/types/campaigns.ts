@@ -54,6 +54,10 @@ export type CampaignListItem = {
   retryBlockedReason: string | null;
   /** The vehicle moved into 120+ since the failed attempt: retry needs a budget (vehicle page). */
   retryNeedsBudget: boolean;
+  /** Set when the tier was chosen above the age-band recommendation. */
+  urgentReason: string | null;
+  /** Escalated tier: optional extra intervention alongside Social + TikTok. */
+  interventionNote: string | null;
 };
 
 export type CampaignSummary = {

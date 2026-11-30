@@ -1,11 +1,15 @@
 import { delay, MockApiError, mockResponse } from "@/lib/mock-api";
 import {
-  AGEING_RULES,
   getAgeingRule,
   getDaysInStock,
   isValidDailyBudget,
-  requiresEnteredBudget,
 } from "@/lib/rules/ageing";
+import {
+  getTierRank,
+  getTierRule,
+  resolveDailyBudget,
+  validateTierChoice,
+} from "@/lib/rules/campaign-tiers";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import {
   canActivateCampaign,
@@ -25,7 +29,7 @@ import {
   hasPendingFailedActivation,
   retryRequiresBudget,
 } from "@/lib/rules/recommendation";
-import type { Campaign, UserRole, Vehicle, VehicleStatus } from "@/types/domain";
+import type { Campaign, CampaignType, UserRole, Vehicle, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
@@ -109,6 +113,61 @@ export function getVehicleDetailInDb(
   };
 }
 
+type ActivationPlan = {
+  type: CampaignType;
+  dailyCostEur: number;
+  urgentReason: string | null;
+  interventionNote: string | null;
+  /** Appended to the `activation_requested` history note. */
+  historyNote: string;
+};
+
+/**
+ * Validates and resolves a new campaign's tier and daily budget (activation and upgrade).
+ * Tier: never below the band's recommendation; above it needs an urgent reason.
+ * Budget: the brief rate by default, overridable; the escalated tier must have one entered.
+ */
+function planActivation(input: {
+  chosenType: CampaignType;
+  recommendedType: CampaignType;
+  urgentReason?: string;
+  dailyBudgetEur?: number;
+  interventionNote?: string;
+}): ActivationPlan {
+  const tier = validateTierChoice({
+    chosen: input.chosenType,
+    recommended: input.recommendedType,
+    urgentReason: input.urgentReason,
+  });
+  if (!tier.ok) throw new MockApiError(tier.reason, tier.status);
+  const budget = resolveDailyBudget(input.chosenType, input.dailyBudgetEur);
+  if (!budget.ok) throw new MockApiError(budget.reason, 400);
+
+  const rule = getTierRule(input.chosenType);
+  const urgentReason = tier.aboveRecommendation ? (input.urgentReason?.trim() ?? null) : null;
+  const interventionNote =
+    input.chosenType === "escalated_intervention" ? input.interventionNote?.trim() || null : null;
+  const budgetLabel =
+    rule.dailyCostEur === null
+      ? "entered budget"
+      : budget.isBriefRate
+        ? "brief rate"
+        : `custom budget; brief rate €${rule.dailyCostEur}/day`;
+
+  return {
+    type: input.chosenType,
+    dailyCostEur: budget.dailyCostEur,
+    urgentReason,
+    interventionNote,
+    historyNote:
+      ` · ${rule.channel} at €${budget.dailyCostEur}/day (${budgetLabel})` +
+      (urgentReason
+        ? ` · urgent, above the recommended ${getTierRule(input.recommendedType).channel}: ${urgentReason}`
+        : "") +
+      (interventionNote ? ` · extra intervention: ${interventionNote}` : ""),
+  };
+}
+
 export function decideRecommendationInDb(
   db: MockDb,
   input: DecideRecommendationInput,
@@ -159,13 +218,21 @@ export function decideRecommendationInDb(
     );
   }
 
-  const activationRule = getAgeingRule(daysInStock);
-  const needsBudget = input.decision === "activate" && requiresEnteredBudget(activationRule);
-  if (needsBudget && !isValidDailyBudget(input.dailyBudgetEur)) {
-    throw new MockApiError(
-      "Enter a daily budget (whole euros, at least €1). The brief states no cost for 120+ day promotion.",
-      400,
-    );
+  // Tier: the band's recommendation by default; a higher tier needs an urgent reason.
+  const recommendedType = getCampaignTypeForDays(daysInStock);
+  const chosenType = input.campaignType ?? recommendedType;
+  let activation: ActivationPlan | null = null;
+  if (input.decision === "activate") {
+    if (!recommendedType || !chosenType) {
+      throw new MockApiError("Vehicles under 60 days in stock are not promoted.", 409);
+    }
+    activation = planActivation({
+      chosenType,
+      recommendedType,
+      urgentReason: input.urgentReason,
+      dailyBudgetEur: input.dailyBudgetEur,
+      interventionNote: input.interventionNote,
+    });
   }
 
   if (input.idempotencyKey) {
@@ -174,26 +241,22 @@ export function decideRecommendationInDb(
 
   const nowIso = now.toISOString();
 
-  if (input.decision === "activate") {
-    const rule = activationRule;
-    // Type and cost both come from the vehicle's current band, never a stale recommendation.
-    const type = getCampaignTypeForDays(daysInStock);
-    if (!type) {
-      throw new MockApiError("Vehicles under 60 days in stock are not promoted.", 409);
-    }
-    // Bring the stored recommendation up to the band the campaign is created in.
+  if (input.decision === "activate" && activation) {
+    // The recommendation always reflects the band; the campaign may be a higher tier.
     Object.assign(recommendation, alignRecommendationWithBand(recommendation, daysInStock));
-    const dailyCostEur = needsBudget ? (input.dailyBudgetEur ?? null) : rule.dailyCostEur;
+    const dailyCostEur = activation.dailyCostEur;
     const campaignId = `cmp-${String(db.campaigns.length + 1).padStart(3, "0")}`;
     const newCampaign: Campaign = {
       id: campaignId,
       vehicleId: vehicle.id,
-      type,
+      type: activation.type,
       dailyCostEur,
       status: input.simulateFailure ? "activation_failed" : "active",
       createdAt: nowIso,
       activatedAt: input.simulateFailure ? null : nowIso,
       endedAt: null,
+      urgentReason: activation.urgentReason,
+      interventionNote: activation.interventionNote,
     };
 
     db.campaigns.push(newCampaign);
@@ -203,9 +266,7 @@ export function decideRecommendationInDb(
       vehicleId: vehicle.id,
       occurredAt: nowIso,
       type: "activation_requested",
-      note: needsBudget
-        ? `Requested by ${getRoleLabel(input.role)} · daily budget €${dailyCostEur}/day entered at activation`
-        : `Requested by ${getRoleLabel(input.role)}`,
+      note: `Requested by ${getRoleLabel(input.role)}${activation.historyNote}`,
     });
 
     if (input.simulateFailure) {
@@ -450,9 +511,9 @@ function getActiveManageableCampaign(
 }
 
 /**
- * Change the daily budget of an active 120+ escalated campaign. Brief-priced bands
- * (€50 / €100) are fixed. The change is appended to history with old and new values;
- * spend is charged at the budget in effect each day.
+ * Change the daily budget of any active campaign (demo assumption, decided with the user:
+ * the brief's €50 / €100 rates are illustrative defaults, not fixed prices). The change is
+ * appended to history with old and new values; spend uses the budget in effect each day.
  */
 export function updateCampaignBudgetInDb(
   db: MockDb,
@@ -465,12 +526,6 @@ export function updateCampaignBudgetInDb(
     input.role,
     "change the budget",
   );
-  if (campaign.type !== "escalated_intervention") {
-    throw new MockApiError(
-      "Only 120+ escalated campaigns have an editable budget; other bands use the brief's stated cost.",
-      409,
-    );
-  }
   if (!isValidDailyBudget(input.dailyBudgetEur)) {
     throw new MockApiError("Enter a daily budget in whole euros, at least €1.", 400);
   }
@@ -518,24 +573,33 @@ export function upgradeCampaignInDb(
   }
 
   const daysInStock = getDaysInStock(vehicle.dateAdded, now);
-  const target = getUpgradeTarget(campaign.type, daysInStock);
-  if (!target) {
-    throw new MockApiError("This campaign already matches the vehicle's ageing band.", 409);
-  }
   const rule = getAgeingRule(daysInStock);
-  const needsBudget = requiresEnteredBudget(rule);
-  if (needsBudget && !isValidDailyBudget(input.dailyBudgetEur)) {
+  const bandType = getCampaignTypeForDays(daysInStock);
+  // Default target: the vehicle's current band. Any higher tier may be chosen (urgent case).
+  const target = input.targetType ?? getUpgradeTarget(campaign.type, daysInStock);
+  if (!target || !bandType) {
     throw new MockApiError(
-      "Enter a daily budget (whole euros, at least €1). The brief states no cost for 120+ day promotion.",
-      400,
+      "This campaign already matches the vehicle's ageing band. Choose a higher tier to upgrade.",
+      409,
     );
   }
+  if (getTierRank(target) <= getTierRank(campaign.type)) {
+    throw new MockApiError("An upgrade must move to a higher tier than the current campaign.", 409);
+  }
+  const plan = planActivation({
+    chosenType: target,
+    recommendedType: bandType,
+    urgentReason: input.urgentReason,
+    dailyBudgetEur: input.dailyBudgetEur,
+    interventionNote: input.interventionNote,
+  });
   if (input.idempotencyKey) db.processedIdempotencyKeys.push(input.idempotencyKey);
 
   const nowIso = now.toISOString();
   const newId = `cmp-${String(db.campaigns.length + 1).padStart(3, "0")}`;
-  const dailyCostEur = needsBudget ? (input.dailyBudgetEur ?? null) : rule.dailyCostEur;
-  const fromChannel = AGEING_RULES.find((r) => r.action === campaign.type)?.channel ?? campaign.type;
+  const dailyCostEur = plan.dailyCostEur;
+  const fromChannel = getTierRule(campaign.type).channel;
+  const toChannel = getTierRule(target).channel;
 
   campaign.status = "upgraded";
   campaign.endedAt = nowIso;
@@ -546,7 +610,7 @@ export function upgradeCampaignInDb(
     occurredAt: nowIso,
     type: "upgraded",
     replacedByCampaignId: newId,
-    note: `${fromChannel} → ${rule.channel} at ${daysInStock} days by ${getRoleLabel(input.role)} (replaced by ${newId.toUpperCase()})`,
+    note: `${fromChannel} → ${toChannel} at ${daysInStock} days by ${getRoleLabel(input.role)} (replaced by ${newId.toUpperCase()})`,
   });
 
   db.campaigns.push({
@@ -558,15 +622,16 @@ export function upgradeCampaignInDb(
     createdAt: nowIso,
     activatedAt: nowIso,
     endedAt: null,
+    urgentReason: plan.urgentReason,
+    interventionNote: plan.interventionNote,
   });
-  const budgetNote = needsBudget ? ` · daily budget €${dailyCostEur}/day entered at activation` : "";
   db.campaignHistory.push({
     id: `ch-${newId}-${db.campaignHistory.length + 1}`,
     campaignId: newId,
     vehicleId: vehicle.id,
     occurredAt: nowIso,
     type: "activation_requested",
-    note: `Upgrade from ${campaign.id.toUpperCase()} requested by ${getRoleLabel(input.role)}${budgetNote}`,
+    note: `Upgrade from ${campaign.id.toUpperCase()} requested by ${getRoleLabel(input.role)}${plan.historyNote}`,
   });
   db.campaignHistory.push({
     id: `ch-${newId}-${db.campaignHistory.length + 1}`,
@@ -580,9 +645,10 @@ export function upgradeCampaignInDb(
     (r) => r.vehicleId === vehicle.id && r.campaignId === campaign.id,
   );
   if (rec) {
+    // The recommendation follows the band; the campaign may be a higher (urgent) tier.
     Object.assign(rec, {
       ageingCategory: rule.category,
-      action: target,
+      action: bandType,
       channel: rule.channel,
       dailyCostEur: rule.dailyCostEur,
       reason: `In stock for ${daysInStock} days, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.`,

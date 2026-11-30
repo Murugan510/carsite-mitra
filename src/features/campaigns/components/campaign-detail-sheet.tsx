@@ -50,7 +50,7 @@ const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
   cancelled: "Campaign cancelled",
   stopped: "Campaign stopped",
   budget_changed: "Daily budget changed",
-  upgraded: "Upgraded to a higher band",
+  upgraded: "Upgraded to a higher tier",
 };
 
 function historyDetail(event: CampaignHistoryRecord): string | null {
@@ -131,6 +131,18 @@ export function CampaignDetailSheet({
                   {formatCampaignDailyCost(item.dailyCostEur, item.type)} · created{" "}
                   {formatDate(item.createdAt)}
                 </p>
+                {item.urgentReason && (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">Urgent (above the age band):</span>{" "}
+                    {item.urgentReason}
+                  </p>
+                )}
+                {item.interventionNote && (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">Extra intervention:</span>{" "}
+                    {item.interventionNote}
+                  </p>
+                )}
               </section>
 
               <section aria-labelledby="campaign-outcome-heading" className="space-y-2">

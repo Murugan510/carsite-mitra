@@ -24,6 +24,7 @@ import {
   useUpgradeCampaignMutation,
   useVehicleDetailQuery,
 } from "../hooks/use-vehicle-detail";
+import type { CampaignSetupPayload } from "./campaign-setup-fields";
 import { CampaignStatusCard } from "./campaign-status-card";
 import { InventoryHistoryCard } from "./inventory-history-card";
 import { RecommendationPanel } from "./recommendation-panel";
@@ -78,12 +79,13 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     upgradeMutation.reset();
   };
 
-  const handleDecide = (input: {
-    decision: RecommendationDecision;
-    note?: string;
-    simulateFailure?: boolean;
-    dailyBudgetEur?: number;
-  }) => {
+  const handleDecide = (
+    input: {
+      decision: RecommendationDecision;
+      note?: string;
+      simulateFailure?: boolean;
+    } & Partial<CampaignSetupPayload>,
+  ) => {
     if (!data?.recommendation) return;
     resetMutationErrors();
 
@@ -103,6 +105,9 @@ export function VehicleDetailPage({ vehicleId }: Props) {
         idempotencyKey,
         simulateFailure: input.simulateFailure,
         dailyBudgetEur: input.dailyBudgetEur,
+        campaignType: input.campaignType,
+        urgentReason: input.urgentReason,
+        interventionNote: input.interventionNote,
       },
       {
         onSettled: () => {
@@ -232,12 +237,15 @@ export function VehicleDetailPage({ vehicleId }: Props) {
                 resetMutationErrors();
                 budgetMutation.mutate({ campaignId, role, dailyBudgetEur });
               }}
-              onUpgrade={(campaignId, dailyBudgetEur) => {
+              onUpgrade={(campaignId, setup) => {
                 resetMutationErrors();
                 upgradeMutation.mutate({
                   campaignId,
                   role,
-                  dailyBudgetEur,
+                  targetType: setup.campaignType,
+                  dailyBudgetEur: setup.dailyBudgetEur,
+                  urgentReason: setup.urgentReason,
+                  interventionNote: setup.interventionNote,
                   idempotencyKey: crypto.randomUUID(),
                 });
               }}

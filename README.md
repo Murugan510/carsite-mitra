@@ -104,7 +104,8 @@ All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation e
 | Data delayed / unavailable | Skeletons, error state with retry, "Updated HH:MM" plus manual refresh; a failed request is never shown as zero stock |
 | Dealer declines | Reject or defer with an optional note; recorded with role and time |
 | Vehicle ages into the next band during a campaign | *Upgrade to TikTok* (or *escalated*) in Stock and on the vehicle page: the old campaign ends as **Upgraded**, the new one starts today (demo assumption) |
-| Change a 120+ budget | **Edit budget** on the active escalated campaign; the change is in history and spend uses each day's budget (demo assumption) |
+| Change a budget | **Edit budget** on any active campaign; the brief's €50/€100 are defaults. The change is in history and spend uses each day's budget (demo assumption) |
+| Urgent case | On the vehicle page, pick a higher tier than the age band recommends (TikTok, or Social media + TikTok) with a reason, at activation or via **Upgrade early** (demo assumption) |
 | No permission | Switch to Sales Manager and try to activate: action disabled with a reason, and the mock API returns 403 |
 
 A good demo vehicle is `veh-002` (WFD-001): exactly **60 days**, available and never promoted. The first six seeded vehicles sit on the boundaries 59, 60, 89, 90, 119 and 120 days.

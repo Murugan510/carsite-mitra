@@ -57,17 +57,21 @@ export const AGEING_RULES: readonly AgeingRule[] = [
     maxDays: null,
     action: "escalated_intervention",
     actionLabel: "Escalated promotion / additional marketing intervention",
-    channel: "Escalated multi-channel",
+    // Demo assumption (decided with the user): the brief leaves the 120+ intervention
+    // undefined, so it runs both brief channels together, plus an optional extra
+    // intervention described by the person activating it.
+    channel: "Social media + TikTok",
     dailyCostEur: null,
   },
 ];
 
 /**
- * The brief gives no cost for the 120+ intervention. Demo assumption: the person
+ * The brief gives no channels or cost for the 120+ intervention. Demo assumption: it runs
+ * Social media and TikTok together (plus an optional extra intervention), and the person
  * activating it enters a daily budget, so no value is invented.
  */
 export const ESCALATED_INTERVENTION_DESCRIPTION =
-  "The brief doesn't state a cost for this intervention, so you set a daily budget when you activate it.";
+  "Runs Social media and TikTok together, plus any extra intervention you describe (for example a price review). The brief states no cost, so you set the daily budget.";
 
 export function getAgeingActionDescription(category: AgeingCategory): string | null {
   return category === "120+" ? ESCALATED_INTERVENTION_DESCRIPTION : null;

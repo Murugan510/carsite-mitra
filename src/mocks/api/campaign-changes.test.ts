@@ -113,7 +113,7 @@ describe("upgrade when the vehicle moves into a higher band", () => {
   });
 });
 
-describe("edit the budget of an active 120+ campaign", () => {
+describe("edit the daily budget of an active campaign", () => {
   function activateEscalated(db: ReturnType<typeof createSeed>) {
     // veh-006 is the 120-day boundary vehicle, never promoted in the seed.
     const rec = db.recommendations.find((r) => r.vehicleId === "veh-006")!;
@@ -145,12 +145,12 @@ describe("edit the budget of an active 120+ campaign", () => {
     ).toMatchObject({ fromEur: 150, toEur: 220 });
 
     const perf = buildPerformanceOverview(db, now, "dealer_admin");
-    const escalated = perf.byChannel.find((c) => c.channel === "Escalated multi-channel")!;
+    const escalated = perf.byChannel.find((c) => c.channel === "Social media + TikTok")!;
     // Activated and changed on the same day: the one billable day is charged at €220.
     expect(escalated.funnel.campaignSpendEur).toBe(220);
   });
 
-  it("rejects brief-priced campaigns (409), invalid (400) or unchanged (409) budgets, and Sales Manager (403)", () => {
+  it("allows any tier; rejects invalid (400) or unchanged (409) budgets and Sales Manager (403)", () => {
     const db = createSeed(now);
     const campaign = activateEscalated(db);
     const tiktok = db.campaigns.find(
@@ -159,7 +159,9 @@ describe("edit the budget of an active 120+ campaign", () => {
     const change = (campaignId: string, dailyBudgetEur: number, role = "marketing_manager" as const) =>
       statusOf(() => updateCampaignBudgetInDb(db, { campaignId, role, dailyBudgetEur }, now));
 
-    expect(change(tiktok.id, 300)).toBe(409);
+    // Brief rates are defaults, not fixed: a TikTok campaign's budget can change too.
+    expect(change(tiktok.id, 130)).toBeUndefined();
+    expect(db.campaigns.find((c) => c.id === tiktok.id)?.dailyCostEur).toBe(130);
     expect(change(campaign.id, 0)).toBe(400);
     expect(change(campaign.id, 150)).toBe(409);
     expect(
@@ -173,3 +175,110 @@ describe("edit the budget of an active 120+ campaign", () => {
     ).toBe(403);
   });
 });
+
+describe("urgent tier choice (above the age-band recommendation)", () => {
+  function pendingIn(db: ReturnType<typeof createSeed>, min: number, max: number) {
+    return queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, view: "ready", limit: 50 },
+      now,
+    ).items.find(
+      (i) =>
+        i.campaignStatus === null &&
+        i.recommendationStatus === "pending" &&
+        i.daysInStock >= min &&
+        i.daysInStock <= max,
+    )!;
+  }
+
+  it("activates TikTok for a 60–89 day vehicle only with a reason, keeping the recommendation", () => {
+    const db = createSeed(now);
+    const row = pendingIn(db, 60, 89);
+    const base = {
+      vehicleId: row.id,
+      recommendationId: row.recommendationId!,
+      decision: "activate" as const,
+      role: "marketing_manager" as const,
+      campaignType: "enhanced_tiktok_promotion" as const,
+    };
+    expect(statusOf(() => decideRecommendationInDb(db, base, now))).toBe(400);
+    const detail = decideRecommendationInDb(
+      db,
+      { ...base, urgentReason: "Dealer needs it gone before month end" },
+      now,
+    );
+    expect(detail.campaigns[0]).toMatchObject({
+      type: "enhanced_tiktok_promotion",
+      dailyCostEur: 100,
+      urgentReason: "Dealer needs it gone before month end",
+    });
+    expect(detail.recommendation).toMatchObject({ status: "activated", channel: "Social media" });
+  });
+
+  it("runs the escalated bundle early with a budget and an optional extra intervention", () => {
+    const db = createSeed(now);
+    const row = pendingIn(db, 60, 89);
+    const detail = decideRecommendationInDb(
+      db,
+      {
+        vehicleId: row.id,
+        recommendationId: row.recommendationId!,
+        decision: "activate",
+        role: "dealer_admin",
+        campaignType: "escalated_intervention",
+        urgentReason: "Model replaced next month",
+        dailyBudgetEur: 140,
+        interventionNote: "Price review",
+      },
+      now,
+    );
+    expect(detail.campaigns[0]).toMatchObject({
+      type: "escalated_intervention",
+      dailyCostEur: 140,
+      interventionNote: "Price review",
+    });
+  });
+
+  it("upgrades at any time to a higher tier (reason needed above the band), never down", () => {
+    const db = createSeed(now);
+    const row = pendingIn(db, 60, 89);
+    const activated = decideRecommendationInDb(
+      db,
+      {
+        vehicleId: row.id,
+        recommendationId: row.recommendationId!,
+        decision: "activate",
+        role: "marketing_manager",
+      },
+      now,
+    );
+    const social = activated.campaigns[0];
+    expect(social.type).toBe("social_media_promotion");
+    // Same band, no target: nothing to upgrade to.
+    expect(
+      statusOf(() => upgradeCampaignInDb(db, { campaignId: social.id, role: "marketing_manager" }, now)),
+    ).toBe(409);
+    const up = (extra: object) =>
+      upgradeCampaignInDb(
+        db,
+        { campaignId: social.id, role: "marketing_manager", targetType: "enhanced_tiktok_promotion", ...extra },
+        now,
+      );
+    expect(statusOf(() => up({}))).toBe(400);
+    const detail = up({ urgentReason: "Strong TikTok audience for this model", dailyBudgetEur: 120 });
+    const tiktok = detail.campaigns.find((c) => c.status === "active")!;
+    expect(tiktok).toMatchObject({ type: "enhanced_tiktok_promotion", dailyCostEur: 120 });
+    expect(db.campaigns.find((c) => c.id === social.id)?.status).toBe("upgraded");
+    // Down (or sideways) is refused.
+    expect(
+      statusOf(() =>
+        upgradeCampaignInDb(
+          db,
+          { campaignId: tiktok.id, role: "marketing_manager", targetType: "social_media_promotion" },
+          now,
+        ),
+      ),
+    ).toBe(409);
+  });
+});
+

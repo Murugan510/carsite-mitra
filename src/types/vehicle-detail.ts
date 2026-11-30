@@ -4,6 +4,7 @@ import type { VehicleFlagExplanation } from "@/lib/rules/recommendation";
 import type {
   Campaign,
   CampaignHistoryRecord,
+  CampaignType,
   Dealership,
   InventoryHistoryRecord,
   Recommendation,
@@ -31,8 +32,17 @@ export type DecideRecommendationInput = {
   decision: RecommendationDecision;
   role: UserRole;
   note?: string;
-  /** Required when activating a 120+ recommendation (no stated cost in the brief). Whole €/day. */
+  /**
+   * Whole €/day. Optional for Social media / TikTok (defaults to the brief rate); required
+   * for the escalated tier, which has no stated cost.
+   */
   dailyBudgetEur?: number;
+  /** Tier to activate; defaults to the age band's recommendation. Never lower. */
+  campaignType?: CampaignType;
+  /** Required when `campaignType` is above the recommendation (urgent case). */
+  urgentReason?: string;
+  /** Escalated tier only: optional extra intervention, e.g. a price review. */
+  interventionNote?: string;
   idempotencyKey?: string;
   /** Demo control to deterministically exercise activation failure & retry. */
   simulateFailure?: boolean;
@@ -51,7 +61,7 @@ export type CancelCampaignInput = {
   role: UserRole;
 };
 
-/** `PATCH /api/campaigns/{id}/budget`: 120+ escalated campaigns only. Whole euros per day. */
+/** `PATCH /api/campaigns/{id}/budget`: any active campaign. Whole euros per day. */
 export type UpdateCampaignBudgetInput = {
   campaignId: string;
   role: UserRole;
@@ -59,12 +69,16 @@ export type UpdateCampaignBudgetInput = {
 };
 
 /**
- * `POST /api/campaigns/{id}/upgrade`: replace an active campaign with one for the vehicle's
- * current (higher) band. `dailyBudgetEur` is required when the new band is 120+.
+ * `POST /api/campaigns/{id}/upgrade`: replace an active campaign with a higher tier in one
+ * step. `targetType` defaults to the vehicle's current band; a tier above the band needs
+ * `urgentReason`. `dailyBudgetEur` defaults to the brief rate (required for escalated).
  */
 export type UpgradeCampaignInput = {
   campaignId: string;
   role: UserRole;
+  targetType?: CampaignType;
+  urgentReason?: string;
+  interventionNote?: string;
   dailyBudgetEur?: number;
   idempotencyKey?: string;
 };

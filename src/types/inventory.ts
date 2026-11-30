@@ -82,7 +82,8 @@ export type VehicleListItem = {
   /** Active campaign if any, otherwise the most recent one. */
   campaignId: string | null;
   campaignStatus: CampaignStatus | null;
-  /** Daily cost of that campaign (an entered budget at 120+). */
+  /** Tier and daily budget of that campaign (may be above the band, or a custom budget). */
+  campaignType: CampaignType | null;
   campaignDailyCostEur: number | null;
   /** Failed activation whose vehicle is now 120+: retry needs a budget on the vehicle page. */
   retryNeedsBudget: boolean;

@@ -1,3 +1,5 @@
+import { AGEING_RULES } from "@/lib/rules/ageing";
+
 const LOCALE = "en-IE";
 
 const eur = new Intl.NumberFormat(LOCALE, {
@@ -27,10 +29,16 @@ export function formatDailyCost(
   return value === null ? "Budget set at activation" : `${eur.format(value)}/day`;
 }
 
-/** A campaign's daily cost, marking budgets entered at activation (120+) apart from brief rates. */
+/**
+ * A campaign's daily budget, marked by where it came from: the brief's rate (no mark), a
+ * custom budget overriding that rate, or an entered budget (escalated: the brief states none).
+ */
 export function formatCampaignDailyCost(value: number | null, type: string): string {
   const base = formatDailyCost(value);
-  return type === "escalated_intervention" && value !== null ? `${base} · entered budget` : base;
+  if (value === null) return base;
+  if (type === "escalated_intervention") return `${base} · entered budget`;
+  const briefRate = AGEING_RULES.find((r) => r.action === type)?.dailyCostEur ?? null;
+  return briefRate !== null && value !== briefRate ? `${base} · custom budget` : base;
 }
 
 export function formatNumber(value: number): string {

@@ -1,5 +1,6 @@
-import { formatDailyCost } from "@/lib/format";
+import { formatCampaignDailyCost, formatDailyCost } from "@/lib/format";
 import { getAgeingRuleByCategory, PROMOTION_THRESHOLD_DAYS } from "@/lib/rules/ageing";
+import { getTierRule } from "@/lib/rules/campaign-tiers";
 import type { VehicleListItem } from "@/types/inventory";
 
 export type RowStatusTone = "neutral" | "attention" | "positive" | "negative" | "muted";
@@ -42,7 +43,10 @@ export type NextAction = {
 
 type NextActionInput = Pick<VehicleListItem, "status" | "ageingCategory" | "dailyCostEur"> &
   Partial<
-    Pick<VehicleListItem, "upgradeTo" | "campaignStatus" | "campaignDailyCostEur" | "retryNeedsBudget">
+    Pick<
+      VehicleListItem,
+      "upgradeTo" | "campaignStatus" | "campaignType" | "campaignDailyCostEur" | "retryNeedsBudget"
+    >
   >;
 
 /**
@@ -63,12 +67,12 @@ export function getNextAction(item: NextActionInput): NextAction | null {
   }
   // A campaign already exists: the next step is about that campaign, not a new activation.
   if (item.campaignStatus === "active") {
+    const type = item.campaignType ?? null;
     return {
-      label: "Keep promoting",
-      cost:
-        item.ageingCategory === "120+"
-          ? `${formatDailyCost(item.campaignDailyCostEur ?? null)} · entered budget`
-          : formatDailyCost(item.campaignDailyCostEur ?? null),
+      label: type ? `Keep promoting · ${getTierRule(type).channel}` : "Keep promoting",
+      cost: type
+        ? formatCampaignDailyCost(item.campaignDailyCostEur ?? null, type)
+        : formatDailyCost(item.campaignDailyCostEur ?? null),
       escalation: false,
     };
   }

@@ -5,13 +5,16 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatDailyCost } from "@/lib/format";
-import {
-  AGEING_RULES,
-  getAgeingRule,
-  isValidDailyBudget,
-  requiresEnteredBudget,
-} from "@/lib/rules/ageing";
+import { getAgeingRule, isValidDailyBudget } from "@/lib/rules/ageing";
+import { getTierRank, getTierRule, getUpgradeTiers } from "@/lib/rules/campaign-tiers";
+import { getCampaignTypeForDays, getUpgradeTarget } from "@/lib/rules/recommendation";
 import type { Campaign } from "@/types/domain";
+
+import {
+  CampaignSetupFields,
+  useCampaignSetup,
+  type CampaignSetupPayload,
+} from "./campaign-setup-fields";
 
 const inputClassName =
   "h-8 w-28 rounded-lg border border-input bg-background px-2.5 text-sm tabular-nums text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
@@ -24,84 +27,75 @@ type UpgradeProps = {
   campaign: Campaign;
   daysInStock: number;
   disabled: boolean;
-  onUpgrade: (campaignId: string, dailyBudgetEur?: number) => void;
+  onUpgrade: (campaignId: string, setup: CampaignSetupPayload) => void;
 };
 
 /**
- * Shown on an active campaign whose vehicle has moved into a higher ageing band.
- * Upgrading ends this campaign and starts one for the current band (budget required at 120+).
+ * Upgrade an active campaign to a higher tier in one step: it ends as "Upgraded" and the
+ * new campaign starts today. Opened automatically when the vehicle has aged into a higher
+ * band; otherwise offered as "Upgrade early" (urgent, reason required).
  */
-export function CampaignUpgradePrompt({
-  campaign,
-  daysInStock,
-  disabled,
-  onUpgrade,
-}: UpgradeProps) {
-  const [budgetInput, setBudgetInput] = useState("");
-  const from = AGEING_RULES.find((r) => r.action === campaign.type);
-  const to = getAgeingRule(daysInStock);
-  const needsBudget = requiresEnteredBudget(to);
-  const budget = parseBudget(budgetInput);
-  const budgetValid = isValidDailyBudget(budget);
-  const inputId = `upgrade-budget-${campaign.id}`;
+export function CampaignUpgradeControl({ campaign, daysInStock, disabled, onUpgrade }: UpgradeProps) {
+  const bandType = getCampaignTypeForDays(daysInStock) ?? campaign.type;
+  const bandTarget = getUpgradeTarget(campaign.type, daysInStock);
+  // Never below the band's recommendation, always above the running campaign.
+  const options = getUpgradeTiers(campaign.type).filter(
+    (t) => getTierRank(t) >= getTierRank(bandType),
+  );
+  const setup = useCampaignSetup(options, bandType);
+  const [open, setOpen] = useState(bandTarget !== null);
+  const from = getTierRule(campaign.type);
+  const to = getTierRule(setup.type);
+
+  if (options.length === 0) return null;
+
+  if (!open) {
+    return (
+      <Button size="sm" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
+        <ArrowUpCircle className="size-3.5" aria-hidden />
+        Upgrade early
+      </Button>
+    );
+  }
 
   return (
-    <div className="mt-3 space-y-2 rounded-lg border border-primary/30 bg-accent p-3">
-      <p className="flex items-start gap-2 text-xs text-accent-foreground">
-        <ArrowUpCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+    <form
+      className="mt-3 w-full space-y-3 rounded-lg border bg-muted/40 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (setup.valid) onUpgrade(campaign.id, setup.payload);
+      }}
+    >
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <ArrowUpCircle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
         <span>
-          At {daysInStock} days the vehicle is now in the {to.category} day
-          band.{" "}
-          <span className="font-medium">
-            {from?.channel ?? "Current campaign"} (
-            {formatDailyCost(campaign.dailyCostEur)}) → {to.channel} (
-            {needsBudget
-              ? "you set the budget"
-              : formatDailyCost(to.dailyCostEur)}
-            )
+          {bandTarget
+            ? `At ${daysInStock} days the vehicle is now in the ${getAgeingRule(daysInStock).category} day band. `
+            : "Upgrade before the vehicle reaches the next band (urgent case). "}
+          <span className="font-medium text-foreground">
+            {from.channel} ({formatDailyCost(campaign.dailyCostEur)}) → {to.channel}
           </span>
-          . Upgrading ends this campaign and starts the new one today.
+          . This campaign ends as Upgraded and the new one starts today, in one step.
         </span>
       </p>
-      <div className="flex flex-wrap items-end gap-2">
-        {needsBudget && (
-          <div>
-            <label
-              htmlFor={inputId}
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Daily budget (€/day, required)
-            </label>
-            <input
-              id={inputId}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              value={budgetInput}
-              onChange={(e) => setBudgetInput(e.target.value)}
-              aria-invalid={budgetInput !== "" && !budgetValid}
-              className={inputClassName}
-            />
-          </div>
-        )}
+      <CampaignSetupFields setup={setup} idPrefix={`upgrade-${campaign.id}`} legend="Upgrade to" />
+      <div className="flex flex-wrap gap-2">
         <Button
+          type="submit"
           size="sm"
-          disabled={disabled || (needsBudget && !budgetValid)}
-          title={
-            needsBudget && !budgetValid
-              ? "Enter a daily budget first"
-              : undefined
-          }
-          onClick={() =>
-            onUpgrade(campaign.id, needsBudget ? budget : undefined)
-          }
+          disabled={disabled || !setup.valid}
+          title={setup.blocker ?? undefined}
         >
           <ArrowUpCircle className="size-3.5" aria-hidden />
-          Upgrade to {to.category === "120+" ? "escalated" : to.channel}
+          Upgrade to {to.channel}
         </Button>
+        {!bandTarget && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+            Not now
+          </Button>
+        )}
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -175,7 +169,7 @@ type BudgetProps = {
   onChangeBudget: (campaignId: string, dailyBudgetEur: number) => void;
 };
 
-/** Inline editor for the daily budget of an active 120+ escalated campaign. */
+/** Inline editor for the daily budget of any active campaign (brief rates are defaults). */
 export function CampaignBudgetEditor({
   campaign,
   disabled,

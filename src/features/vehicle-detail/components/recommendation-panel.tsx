@@ -10,13 +10,13 @@ import { formatCampaignDailyCost, formatDailyCost, formatDate } from "@/lib/form
 import {
   getAgeingActionDescription,
   getAgeingRuleByCategory,
-  isValidDailyBudget,
-  requiresEnteredBudget,
   type AgeingRule,
 } from "@/lib/rules/ageing";
+import { getSelectableTiers, getTierRule } from "@/lib/rules/campaign-tiers";
 import { getRoleLabel } from "@/lib/rules/permissions";
 import {
   evaluateRecommendationDecision,
+  getCampaignTypeForDays,
   hasPendingFailedActivation,
 } from "@/lib/rules/recommendation";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,12 @@ import type {
   VehicleStatus,
 } from "@/types/domain";
 
+import {
+  CampaignSetupFields,
+  useCampaignSetup,
+  type CampaignSetupPayload,
+} from "./campaign-setup-fields";
+
 type Props = {
   rule: AgeingRule;
   recommendation: Recommendation | null;
@@ -41,12 +47,13 @@ type Props = {
   role: UserRole;
   isMutating: boolean;
   mutationError: Error | null;
-  onDecide: (input: {
-    decision: RecommendationDecision;
-    note?: string;
-    simulateFailure?: boolean;
-    dailyBudgetEur?: number;
-  }) => void;
+  onDecide: (
+    input: {
+      decision: RecommendationDecision;
+      note?: string;
+      simulateFailure?: boolean;
+    } & Partial<CampaignSetupPayload>,
+  ) => void;
 };
 
 const REC_STATUS_BADGE: Record<
@@ -74,7 +81,9 @@ export function RecommendationPanel({
 }: Props) {
   const [note, setNote] = useState("");
   const [simulateFailure, setSimulateFailure] = useState(false);
-  const [budgetInput, setBudgetInput] = useState("");
+  // The age band recommends a tier; a higher one can be chosen for urgent cases.
+  const recommendedType = getCampaignTypeForDays(daysInStock) ?? "social_media_promotion";
+  const setup = useCampaignSetup(getSelectableTiers(recommendedType), recommendedType);
 
   if (!recommendation) {
     return (
@@ -138,10 +147,6 @@ export function RecommendationPanel({
     ? formatCampaignDailyCost(linkedCampaign.dailyCostEur, linkedCampaign.type)
     : formatDailyCost(recommendation.dailyCostEur);
   const costMissing = !linkedCampaign && recommendation.dailyCostEur === null;
-  // 120+ has no stated cost: the person activating sets a daily budget (demo assumption).
-  const needsBudget = requiresEnteredBudget(rule) && activateCheck.allowed;
-  const budgetValue = budgetInput.trim() === "" ? undefined : Number(budgetInput);
-  const budgetValid = isValidDailyBudget(budgetValue);
   const isFirstTimeOverdue =
     rule.category === "120+" && campaigns.length === 0 && !hasActiveCampaign && vehicleStatus !== "sold";
   const activationAttempts = campaignHistory.filter((h) => h.type === "activation_requested").length;
@@ -220,6 +225,17 @@ export function RecommendationPanel({
         {recommendation.dailyCostEur === null && getAgeingActionDescription(rule.category) && (
           <p className="text-xs text-muted-foreground">
             {getAgeingActionDescription(rule.category)}
+          </p>
+        )}
+
+        {linkedCampaign && linkedCampaign.type !== recommendation.action && (
+          <p className="rounded-lg border px-3 py-2 text-xs text-muted-foreground">
+            Running{" "}
+            <span className="font-medium text-foreground">
+              {getTierRule(linkedCampaign.type).channel}
+            </span>
+            , above the recommended {recommendation.channel} (urgent)
+            {linkedCampaign.urgentReason && <>: “{linkedCampaign.urgentReason}”</>}
           </p>
         )}
 
@@ -305,36 +321,12 @@ export function RecommendationPanel({
               />
             </div>
 
-            {needsBudget && (
-              <div>
-                <label
-                  htmlFor="daily-budget"
-                  className="mb-1 block text-xs font-medium text-muted-foreground"
-                >
-                  Daily budget for escalated promotion (€/day, required)
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground" aria-hidden>€</span>
-                  <input
-                    id="daily-budget"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    value={budgetInput}
-                    onChange={(e) => setBudgetInput(e.target.value)}
-                    aria-describedby="daily-budget-help"
-                    aria-invalid={budgetInput !== "" && !budgetValid}
-                    className="h-9 w-32 rounded-lg border border-input bg-background px-3 text-sm tabular-nums text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
-                  />
-                  <span className="text-sm text-muted-foreground">/day</span>
-                </div>
-                <p id="daily-budget-help" className="mt-1 text-xs text-muted-foreground">
-                  The brief gives €50/day and €100/day for the earlier bands but no cost for 120+, so
-                  you set it here. Whole euros, at least €1. It is saved on the campaign and used for
-                  spend in Insights.
-                </p>
-              </div>
+            {activateCheck.allowed && (
+              <CampaignSetupFields
+                setup={setup}
+                idPrefix="activate"
+                legend="Campaign to activate"
+              />
             )}
 
             {activateCheck.allowed && (
@@ -352,17 +344,14 @@ export function RecommendationPanel({
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                disabled={!activateCheck.allowed || isMutating || (needsBudget && !budgetValid)}
-                title={
-                  activateCheck.reason ??
-                  (needsBudget && !budgetValid ? "Enter a daily budget first" : undefined)
-                }
+                disabled={!activateCheck.allowed || isMutating || !setup.valid}
+                title={activateCheck.reason ?? setup.blocker ?? undefined}
                 onClick={() =>
                   onDecide({
                     decision: "activate",
                     note,
                     simulateFailure,
-                    dailyBudgetEur: needsBudget ? budgetValue : undefined,
+                    ...setup.payload,
                   })
                 }
               >

@@ -20,7 +20,6 @@ import {
   describeCampaignLifecycle,
   getRetryBlockReason,
   retryRequiresBudget,
-  getUpgradeTarget,
   type CampaignLifecycleKind,
 } from "@/lib/rules/recommendation";
 import type {
@@ -35,8 +34,9 @@ import type {
 import {
   CampaignBudgetEditor,
   CampaignRetryWithBudget,
-  CampaignUpgradePrompt,
+  CampaignUpgradeControl,
 } from "./campaign-change-controls";
+import type { CampaignSetupPayload } from "./campaign-setup-fields";
 
 type Props = {
   campaigns: Campaign[];
@@ -52,7 +52,7 @@ type Props = {
   /** Error from the last budget change or upgrade, shown under the campaigns. */
   changeError?: Error | null;
   onChangeBudget: (campaignId: string, dailyBudgetEur: number) => void;
-  onUpgrade: (campaignId: string, dailyBudgetEur?: number) => void;
+  onUpgrade: (campaignId: string, setup: CampaignSetupPayload) => void;
 };
 
 const LIFECYCLE_BADGE: Record<
@@ -87,7 +87,7 @@ const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
   cancelled: "Campaign cancelled",
   stopped: "Campaign stopped",
   budget_changed: "Daily budget changed",
-  upgraded: "Upgraded to a higher band",
+  upgraded: "Upgraded to a higher tier",
 };
 
 export function CampaignStatusCard({
@@ -173,6 +173,18 @@ export function CampaignStatusCard({
                           ` · Activated ${formatDate(c.activatedAt)}`}
                         {c.endedAt && ` · Ended ${formatDate(c.endedAt)}`}
                       </p>
+                      {c.urgentReason && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">Urgent:</span>{" "}
+                          {c.urgentReason}
+                        </p>
+                      )}
+                      {c.interventionNote && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">Extra intervention:</span>{" "}
+                          {c.interventionNote}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -222,29 +234,27 @@ export function CampaignStatusCard({
                       onRetry={onRetry}
                     />
                   )}
-                  {c.status === "active" &&
-                    canManage &&
-                    c.type === "escalated_intervention" && (
-                      <div className="mt-2">
-                        <CampaignBudgetEditor
-                          key={`${c.id}-${c.dailyCostEur}`}
-                          campaign={c}
-                          disabled={isMutating}
-                          onChangeBudget={onChangeBudget}
-                        />
-                      </div>
-                    )}
-                  {c.status === "active" &&
-                    canManage &&
-                    vehicleStatus === "available" &&
-                    getUpgradeTarget(c.type, daysInStock) && (
-                      <CampaignUpgradePrompt
+                  {c.status === "active" && canManage && (
+                    // Budget: brief rates are defaults, editable for every tier. Upgrade: one
+                    // step to a higher tier, offered by the band or early (urgent).
+                    <div className="mt-2 flex flex-wrap items-start gap-2">
+                      <CampaignBudgetEditor
+                        key={`${c.id}-${c.dailyCostEur}`}
                         campaign={c}
-                        daysInStock={daysInStock}
                         disabled={isMutating}
-                        onUpgrade={onUpgrade}
+                        onChangeBudget={onChangeBudget}
                       />
-                    )}
+                      {vehicleStatus === "available" && (
+                        <CampaignUpgradeControl
+                          key={`${c.id}-${daysInStock}`}
+                          campaign={c}
+                          daysInStock={daysInStock}
+                          disabled={isMutating}
+                          onUpgrade={onUpgrade}
+                        />
+                      )}
+                    </div>
+                  )}
                 </li>
               );
             })}

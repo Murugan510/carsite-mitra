@@ -168,6 +168,7 @@ export function queryVehiclesInDb(
       recommendationStatus: rec?.status ?? null,
       campaignId: latestCampaign?.id ?? null,
       campaignStatus: latestCampaign?.status ?? null,
+      campaignType: latestCampaign?.type ?? null,
       campaignDailyCostEur: latestCampaign?.dailyCostEur ?? null,
       retryNeedsBudget:
         latestCampaign?.status === "activation_failed" &&

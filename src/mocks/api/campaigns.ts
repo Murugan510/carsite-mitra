@@ -71,6 +71,8 @@ function toCampaignListItem(
             )?.status,
           })
         : null,
+    urgentReason: campaign.urgentReason ?? null,
+    interventionNote: campaign.interventionNote ?? null,
     retryNeedsBudget:
       campaign.status === "activation_failed" &&
       retryRequiresBudget(campaign.type, getDaysInStock(vehicle.dateAdded, now)),

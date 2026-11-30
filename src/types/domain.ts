@@ -61,12 +61,19 @@ export type Campaign = {
   id: string;
   vehicleId: string;
   type: CampaignType;
-  /** From the central rule config at creation time. `null` = not specified in the brief. */
+  /**
+   * Daily budget (whole €). Defaults to the brief's stated rate for the tier and may be
+   * overridden; the 120+ escalated tier has no stated rate, so it is always entered.
+   */
   dailyCostEur: number | null;
   status: CampaignStatus;
   createdAt: IsoDateTime;
   activatedAt: IsoDateTime | null;
   endedAt: IsoDateTime | null;
+  /** Set when the tier was chosen above the age-band recommendation (urgent case). */
+  urgentReason?: string | null;
+  /** Escalated tier only: optional extra intervention alongside Social + TikTok. */
+  interventionNote?: string | null;
 };
 
 export type InventoryHistoryRecord = {

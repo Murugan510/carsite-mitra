@@ -10,6 +10,7 @@ import type {
 } from "@/types/domain";
 
 import { getAgeingRule, PROMOTION_THRESHOLD_DAYS } from "./ageing";
+import { getTierRank } from "./campaign-tiers";
 import { canActivateCampaign, canRejectOrDeferRecommendation, getRoleLabel } from "./permissions";
 
 export type VehicleFlagExplanation = {
@@ -84,7 +85,8 @@ export function getRetryBandChange(
   daysInStock: number,
 ): CampaignType | null {
   const current = getCampaignTypeForDays(daysInStock);
-  return current && current !== campaignType ? current : null;
+  // Only moves up: a tier chosen above the band (urgent case) is kept.
+  return current && getTierRank(current) > getTierRank(campaignType) ? current : null;
 }
 
 /** A retry that moves into the 120+ band needs a daily budget, like a 120+ activation. */
@@ -334,12 +336,6 @@ export function alignRecommendationWithBand(
   };
 }
 
-const CAMPAIGN_TYPE_RANK: Record<CampaignType, number> = {
-  social_media_promotion: 1,
-  enhanced_tiktok_promotion: 2,
-  escalated_intervention: 3,
-};
-
 /**
  * The campaign type an *active* campaign should move up to, or `null` when it already
  * matches (or exceeds) the vehicle's current band. Upgrades only go up, never down.
@@ -350,5 +346,5 @@ export function getUpgradeTarget(
 ): CampaignType | null {
   const target = getCampaignTypeForDays(daysInStock);
   if (!target) return null;
-  return CAMPAIGN_TYPE_RANK[target] > CAMPAIGN_TYPE_RANK[campaignType] ? target : null;
+  return getTierRank(target) > getTierRank(campaignType) ? target : null;
 }

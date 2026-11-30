@@ -86,17 +86,36 @@ describe("getNextAction with an existing campaign", () => {
   };
   it("shows the running campaign's cost instead of a new activation", () => {
     expect(
-      getNextAction({ ...base, campaignStatus: "active", campaignDailyCostEur: 50 }),
-    ).toMatchObject({ label: "Keep promoting", cost: "€50/day", escalation: false });
+      getNextAction({
+        ...base,
+        campaignStatus: "active",
+        campaignType: "social_media_promotion",
+        campaignDailyCostEur: 50,
+      }),
+    ).toMatchObject({ label: "Keep promoting · Social media", cost: "€50/day", escalation: false });
+    // An urgent TikTok on a 60–89 day vehicle, with a custom budget.
+    expect(
+      getNextAction({
+        ...base,
+        campaignStatus: "active",
+        campaignType: "enhanced_tiktok_promotion",
+        campaignDailyCostEur: 120,
+      }),
+    ).toMatchObject({ label: "Keep promoting · TikTok", cost: "€120/day · custom budget" });
     expect(
       getNextAction({
         ...base,
         ageingCategory: "120+",
         dailyCostEur: null,
         campaignStatus: "active",
+        campaignType: "escalated_intervention",
         campaignDailyCostEur: 40,
       }),
-    ).toMatchObject({ label: "Keep promoting", cost: "€40/day · entered budget", escalation: false });
+    ).toMatchObject({
+      label: "Keep promoting · Social media + TikTok",
+      cost: "€40/day · entered budget",
+      escalation: false,
+    });
   });
   it("points a failed activation to Retry", () => {
     expect(getNextAction({ ...base, campaignStatus: "activation_failed" })?.label).toBe(

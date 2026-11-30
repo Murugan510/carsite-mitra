@@ -279,14 +279,14 @@ describe("120+ escalated promotion: daily budget set at activation", () => {
     expect(
       db.campaignHistory.find((h) => h.campaignId === failed.id && h.type === "activation_requested")
         ?.note,
-    ).toMatch(/€150\/day entered at activation/);
+    ).toMatch(/€150\/day \(entered budget\)/);
 
     const retried = retryCampaignInDb(db, { campaignId: failed.id, role: "marketing_manager" }, now);
     expect(retried.campaigns[0].status).toBe("active");
     expect(retried.campaigns[0].dailyCostEur).toBe(150);
   });
 
-  it("ignores a budget for bands with a stated cost (brief rate wins)", () => {
+  it("uses the brief rate by default and an entered budget as an override", () => {
     const db = createSeed(now);
     const v = db.vehicles.find((x) => {
       if (x.status !== "available") return false;
@@ -295,8 +295,16 @@ describe("120+ escalated promotion: daily budget set at activation", () => {
       const d = getVehicleDetailInDb(db, x.id, now).daysInStock;
       return d >= 60 && d < 90;
     })!;
-    const detail = activate(db, v.id, { dailyBudgetEur: 999 });
-    expect(detail.campaigns[0].dailyCostEur).toBe(50);
+    const detail = activate(db, v.id, { dailyBudgetEur: 80 });
+    expect(detail.campaigns[0].dailyCostEur).toBe(80);
+    expect(
+      db.campaignHistory.find(
+        (h) => h.campaignId === detail.campaigns[0].id && h.type === "activation_requested",
+      )?.note,
+    ).toMatch(/custom budget; brief rate €50\/day/);
+
+    const db2 = createSeed(now);
+    expect(activate(db2, v.id).campaigns[0].dailyCostEur).toBe(50);
   });
 });
 
