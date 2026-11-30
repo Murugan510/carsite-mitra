@@ -28,14 +28,19 @@ export function NavLinks({ orientation }: Props) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                  // Same look as the desktop sidebar: black bar, lighter tile and a white
+                  // indicator (top edge here, left edge there) for the current page.
+                  "flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-0.5 py-1.5 text-[11px] leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset",
                   active
-                    ? "bg-muted font-semibold text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-[inset_0_2px_0_var(--sidebar-primary)]"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                 )}
               >
                 <Icon
-                  className={cn("size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")}
+                  className={cn(
+                    "size-4 shrink-0",
+                    active ? "text-sidebar-primary" : "text-sidebar-foreground/60",
+                  )}
                   aria-hidden
                 />
                 <span className="max-w-full truncate">{shortLabel ?? label}</span>

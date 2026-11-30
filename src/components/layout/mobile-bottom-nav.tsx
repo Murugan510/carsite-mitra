@@ -59,7 +59,7 @@ export function MobileBottomNav() {
       onFocusCapture={() => setHidden(false)}
       onClickCapture={() => setHidden(false)}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_6px_0_rgb(15_23_42/0.06)] backdrop-blur transition-transform duration-200 ease-out motion-reduce:transition-none md:hidden",
+        "fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar px-1 pt-1 pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-[0_-2px_10px_0_rgb(0_0_0/0.18)] transition-transform duration-200 ease-out motion-reduce:transition-none md:hidden",
         hidden ? "translate-y-full" : "translate-y-0",
       )}
     >
