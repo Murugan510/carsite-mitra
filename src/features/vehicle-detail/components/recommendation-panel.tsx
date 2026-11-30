@@ -6,8 +6,14 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDailyCost, formatDate } from "@/lib/format";
-import { getAgeingActionDescription, type AgeingRule } from "@/lib/rules/ageing";
+import { formatCampaignDailyCost, formatDailyCost, formatDate } from "@/lib/format";
+import {
+  getAgeingActionDescription,
+  getAgeingRuleByCategory,
+  isValidDailyBudget,
+  requiresEnteredBudget,
+  type AgeingRule,
+} from "@/lib/rules/ageing";
 import { getRoleLabel } from "@/lib/rules/permissions";
 import {
   evaluateRecommendationDecision,
@@ -39,6 +45,7 @@ type Props = {
     decision: RecommendationDecision;
     note?: string;
     simulateFailure?: boolean;
+    dailyBudgetEur?: number;
   }) => void;
 };
 
@@ -67,6 +74,7 @@ export function RecommendationPanel({
 }: Props) {
   const [note, setNote] = useState("");
   const [simulateFailure, setSimulateFailure] = useState(false);
+  const [budgetInput, setBudgetInput] = useState("");
 
   if (!recommendation) {
     return (
@@ -121,6 +129,19 @@ export function RecommendationPanel({
   });
 
   const statusMeta = REC_STATUS_BADGE[recommendation.status];
+  // Once activated, show what the linked campaign actually costs (e.g. an entered 120+ budget).
+  const linkedCampaign =
+    recommendation.status === "activated"
+      ? campaigns.find((c) => c.id === recommendation.campaignId)
+      : undefined;
+  const costText = linkedCampaign
+    ? formatCampaignDailyCost(linkedCampaign.dailyCostEur, linkedCampaign.type)
+    : formatDailyCost(recommendation.dailyCostEur);
+  const costMissing = !linkedCampaign && recommendation.dailyCostEur === null;
+  // 120+ has no stated cost: the person activating sets a daily budget (demo assumption).
+  const needsBudget = requiresEnteredBudget(rule) && activateCheck.allowed;
+  const budgetValue = budgetInput.trim() === "" ? undefined : Number(budgetInput);
+  const budgetValid = isValidDailyBudget(budgetValue);
   const isFirstTimeOverdue =
     rule.category === "120+" && campaigns.length === 0 && !hasActiveCampaign && vehicleStatus !== "sold";
   const activationAttempts = campaignHistory.filter((h) => h.type === "activation_requested").length;
@@ -151,21 +172,26 @@ export function RecommendationPanel({
         <dl className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-3">
           <div>
             <dt className="text-xs text-muted-foreground">Current recommendation</dt>
-            <dd className="text-sm font-medium">{rule.actionLabel}</dd>
+            {/* Label, channel and cost all come from the recommendation, so they always agree. */}
+            <dd className="text-sm font-medium">
+              {getAgeingRuleByCategory(recommendation.ageingCategory).actionLabel}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Channel</dt>
             <dd className="text-sm font-medium">{recommendation.channel}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">Stated daily cost</dt>
+            <dt className="text-xs text-muted-foreground">
+              {recommendation.dailyCostEur === null ? "Daily budget" : "Stated daily cost"}
+            </dt>
             <dd
               className={cn(
                 "text-sm font-semibold tabular-nums",
-                recommendation.dailyCostEur === null && "font-normal italic text-muted-foreground",
+                costMissing && "font-normal italic text-muted-foreground",
               )}
             >
-              {formatDailyCost(recommendation.dailyCostEur)}
+              {costText}
             </dd>
           </div>
         </dl>
@@ -279,6 +305,38 @@ export function RecommendationPanel({
               />
             </div>
 
+            {needsBudget && (
+              <div>
+                <label
+                  htmlFor="daily-budget"
+                  className="mb-1 block text-xs font-medium text-muted-foreground"
+                >
+                  Daily budget for escalated promotion (€/day, required)
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground" aria-hidden>€</span>
+                  <input
+                    id="daily-budget"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    step={1}
+                    value={budgetInput}
+                    onChange={(e) => setBudgetInput(e.target.value)}
+                    aria-describedby="daily-budget-help"
+                    aria-invalid={budgetInput !== "" && !budgetValid}
+                    className="h-9 w-32 rounded-lg border border-input bg-background px-3 text-sm tabular-nums text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                  />
+                  <span className="text-sm text-muted-foreground">/day</span>
+                </div>
+                <p id="daily-budget-help" className="mt-1 text-xs text-muted-foreground">
+                  The brief gives €50/day and €100/day for the earlier bands but no cost for 120+, so
+                  you set it here. Whole euros, at least €1. It is saved on the campaign and used for
+                  spend in Insights.
+                </p>
+              </div>
+            )}
+
             {activateCheck.allowed && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input
@@ -294,9 +352,19 @@ export function RecommendationPanel({
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                disabled={!activateCheck.allowed || isMutating}
-                title={activateCheck.reason ?? undefined}
-                onClick={() => onDecide({ decision: "activate", note, simulateFailure })}
+                disabled={!activateCheck.allowed || isMutating || (needsBudget && !budgetValid)}
+                title={
+                  activateCheck.reason ??
+                  (needsBudget && !budgetValid ? "Enter a daily budget first" : undefined)
+                }
+                onClick={() =>
+                  onDecide({
+                    decision: "activate",
+                    note,
+                    simulateFailure,
+                    dailyBudgetEur: needsBudget ? budgetValue : undefined,
+                  })
+                }
               >
                 <Megaphone className="size-3.5" aria-hidden />
                 {isMutating ? "Processing…" : "Activate campaign"}

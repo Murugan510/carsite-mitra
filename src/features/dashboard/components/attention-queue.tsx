@@ -90,20 +90,20 @@ export function AttentionQueue({
             <div className="hidden lg:block">
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead scope="col" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <TableRow>
+                    <TableHead scope="col">
                       Vehicle
                     </TableHead>
-                    <TableHead scope="col" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <TableHead scope="col">
                       Dealership
                     </TableHead>
-                    <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <TableHead scope="col" className="text-right">
                       In stock
                     </TableHead>
-                    <TableHead scope="col" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <TableHead scope="col">
                       Recommended action
                     </TableHead>
-                    <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <TableHead scope="col" className="text-right">
                       Stated cost
                     </TableHead>
                   </TableRow>
@@ -111,7 +111,7 @@ export function AttentionQueue({
                 <TableBody>
                   {items.map((item) => (
                     <TableRow key={item.vehicleId}>
-                      <TableCell className="py-3">
+                      <TableCell>
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/inventory/${item.vehicleId}`}
@@ -130,8 +130,8 @@ export function AttentionQueue({
                           {item.status === "reserved" && <ReservedNotice />}
                         </div>
                       </TableCell>
-                      <TableCell className="py-3 text-muted-foreground">{item.dealershipName}</TableCell>
-                      <TableCell className="py-3 text-right font-medium tabular-nums">
+                      <TableCell className="text-muted-foreground">{item.dealershipName}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">
                         <span className="inline-flex items-center justify-end gap-2">
                           <span
                             className={cn("size-2 shrink-0 rounded-full", AGEING_BG_CLASS[item.ageingCategory])}
@@ -140,12 +140,12 @@ export function AttentionQueue({
                           {formatDays(item.daysInStock)}
                         </span>
                       </TableCell>
-                      <TableCell className="max-w-[200px] py-3 whitespace-normal text-xs leading-snug text-foreground">
+                      <TableCell className="max-w-[220px] whitespace-normal leading-snug text-foreground">
                         {item.recommendedActionLabel}
                       </TableCell>
                       <TableCell
                         className={cn(
-                          "py-3 text-right tabular-nums",
+                          "text-right tabular-nums",
                           item.dailyCostEur === null ? "italic text-muted-foreground" : "font-medium text-foreground",
                         )}
                       >

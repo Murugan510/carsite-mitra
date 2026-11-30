@@ -58,6 +58,7 @@ export type CampaignSummary = {
   activationFailed: number;
   cancelled: number;
   stopped: number;
+  upgraded: number;
   activeDailySpendEur: number;
 };
 

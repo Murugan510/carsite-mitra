@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDailyCost, formatDate, formatDays } from "@/lib/format";
+import { formatCampaignDailyCost, formatDate, formatDays } from "@/lib/format";
 import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
 import { cn } from "@/lib/utils";
 import type { CampaignListItem, CampaignSortField } from "@/types/campaigns";
@@ -39,6 +39,7 @@ const CAMPAIGN_BADGE: Record<
   activation_failed: { label: "Activation failed", variant: "destructive" },
   cancelled: { label: "Cancelled", variant: "outline" },
   stopped: { label: "Stopped (sold)", variant: "secondary" },
+  upgraded: { label: "Upgraded", variant: "secondary" },
 };
 
 function SortableHeader({
@@ -69,12 +70,13 @@ function SortableHeader({
         type="button"
         onClick={() => onSortChange(field)}
         className={cn(
-          "inline-flex items-center gap-1 rounded-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
-          align === "right" && "ml-auto",
+          "inline-flex items-center gap-1 rounded-sm uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+          isActive && "text-foreground",
+          align === "right" && "flex-row-reverse",
         )}
       >
         {label}
-        <Icon className="size-3.5 text-muted-foreground" aria-hidden />
+        <Icon className={cn("size-3.5", isActive ? "text-primary" : "opacity-60")} aria-hidden />
       </button>
     </TableHead>
   );
@@ -95,7 +97,7 @@ export function CampaignTable({
   const canManage = canRetryOrCancelCampaign(role);
 
   return (
-    <div className="rounded-xl border bg-card">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
       <Table>
         <TableHeader>
           <TableRow>
@@ -162,7 +164,7 @@ export function CampaignTable({
                     item.dailyCostEur === null && "text-muted-foreground italic",
                   )}
                 >
-                  {formatDailyCost(item.dailyCostEur)}
+                  {formatCampaignDailyCost(item.dailyCostEur, item.type)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatDays(item.daysInStock)}

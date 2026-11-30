@@ -27,6 +27,8 @@ describe("queryVehiclesInDb", () => {
     const sold = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, status: "sold" }, now);
     expect(sold.total).toBe(2);
     expect(sold.items.every((v) => v.status === "sold")).toBe(true);
+    // Days stop at the sale date: added 104 / 78 days ago, sold 5 / 3 days ago.
+    expect(sold.items.map((v) => v.daysInStock).sort((x, y) => x - y)).toEqual([75, 99]);
   });
 
   it("paginates across the full dataset", () => {
@@ -114,6 +116,22 @@ describe("queryVehiclesInDb", () => {
 });
 
 describe("markVehicleSoldInDb", () => {
+  it("freezes days in stock at the sale date", () => {
+    const db = createSeed(now);
+    const target = db.vehicles.find((v) => v.status === "available")!;
+    const atSale = queryVehiclesInDb(db, { ...DEFAULT_INVENTORY_PARAMS, search: target.stockReference }, now)
+      .items[0].daysInStock;
+    markVehicleSoldInDb(db, target.id, now);
+
+    const tenDaysLater = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 10, 12);
+    const later = queryVehiclesInDb(
+      db,
+      { ...DEFAULT_INVENTORY_PARAMS, status: "sold", search: target.stockReference },
+      tenDaysLater,
+    );
+    expect(later.items[0].daysInStock).toBe(atSale);
+  });
+
   it("throws 404 for unknown vehicle and 409 when already sold", () => {
     const db = createSeed(now);
     expect(() => markVehicleSoldInDb(db, "veh-999", now)).toThrow(/not found/);
@@ -228,7 +246,10 @@ describe("Stock views (former Risks and Promote pages)", () => {
       { ...DEFAULT_INVENTORY_PARAMS, role: "marketing_manager", view: "ready", limit: 50 },
       now,
     );
-    const target = res.items.find((i) => i.canActivate && i.campaignStatus === null)!;
+    // A 60–119 day vehicle: its cost comes from the brief, no budget needed.
+    const target = res.items.find(
+      (i) => i.canActivate && i.campaignStatus === null && i.ageingCategory !== "120+",
+    )!;
 
     expect(() =>
       decideRecommendationInDb(

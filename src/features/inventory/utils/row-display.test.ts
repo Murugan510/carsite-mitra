@@ -29,20 +29,49 @@ describe("getRowStatus", () => {
 });
 
 describe("getNextAction", () => {
+  it("recommends nothing for reserved vehicles: activation is blocked", () => {
+    expect(getNextAction({ status: "reserved", ageingCategory: "120+", dailyCostEur: null })).toBeNull();
+    expect(getNextAction({ status: "reserved", ageingCategory: "60-89", dailyCostEur: 50 })).toBeNull();
+  });
+
+  it("recommends nothing for sold vehicles, whatever their band", () => {
+    expect(getNextAction({ status: "sold", ageingCategory: "90-119", dailyCostEur: 100 })).toBeNull();
+    expect(getNextAction({ status: "sold", ageingCategory: "120+", dailyCostEur: null })).toBeNull();
+  });
+
   it("shows channel and stated cost per band", () => {
-    expect(getNextAction({ ageingCategory: "0-59", dailyCostEur: null })).toEqual({
+    expect(getNextAction({ status: "available", ageingCategory: "0-59", dailyCostEur: null })).toEqual({
       label: "Monitor",
       cost: "No paid promotion",
       escalation: false,
     });
-    expect(getNextAction({ ageingCategory: "60-89", dailyCostEur: 50 }).label).toBe("Social media");
-    expect(getNextAction({ ageingCategory: "90-119", dailyCostEur: 100 }).label).toBe("TikTok");
+    expect(getNextAction({ status: "available", ageingCategory: "60-89", dailyCostEur: 50 })?.label).toBe("Social media");
+    expect(getNextAction({ status: "available", ageingCategory: "90-119", dailyCostEur: 100 })?.label).toBe("TikTok");
   });
 
-  it("marks 120+ as an escalation with no invented cost", () => {
-    expect(getNextAction({ ageingCategory: "120+", dailyCostEur: null })).toEqual({
+  it("offers an upgrade when the active campaign is for a lower band", () => {
+    expect(
+      getNextAction({
+        status: "available",
+        ageingCategory: "90-119",
+        dailyCostEur: 100,
+        upgradeTo: "enhanced_tiktok_promotion",
+      }),
+    ).toEqual({ label: "Upgrade to TikTok", cost: "€100/day", escalation: false, upgrade: true });
+    expect(
+      getNextAction({
+        status: "available",
+        ageingCategory: "120+",
+        dailyCostEur: null,
+        upgradeTo: "escalated_intervention",
+      })?.label,
+    ).toBe("Upgrade to escalated");
+  });
+
+  it("marks 120+ as an escalation whose budget is set at activation", () => {
+    expect(getNextAction({ status: "available", ageingCategory: "120+", dailyCostEur: null })).toEqual({
       label: "Escalate",
-      cost: "Cost not set",
+      cost: "Budget set at activation",
       escalation: true,
     });
   });

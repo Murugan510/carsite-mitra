@@ -55,78 +55,87 @@
 }
 
 :root {
-  --background: #f8fafc;
-  --foreground: #172554;
+  /* Neutrals: cool slate. Body text is near-black slate, not navy. */
+  --background: #f5f7fa;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #172554;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #172554;
-  --primary: #2563eb;
+  --popover-foreground: #0f172a;
+  /* Brand blue, deepened for 5.9:1 contrast with white text. */
+  --primary: #2457d6;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #172554;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #eff6ff;
-  --accent-foreground: #1d4ed8;
-  --destructive: #dc2626;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #2563eb;
-  --healthy: #16a36a;
-  --healthy-foreground: #15803d;
+  --secondary: #eef2f7;
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f7;
+  --muted-foreground: #5b6476;
+  --accent: #eef3ff;
+  --accent-foreground: #1e43b0;
+  --destructive: #d92d20;
+  --border: #e3e8ef;
+  --input: #d0d7e2;
+  --ring: #2457d6;
+  --healthy: #15925f;
+  --healthy-foreground: #117a4f;
   --warning: #d97706;
-  --warning-foreground: #b45309;
-  --critical: #dc2626;
-  --critical-foreground: #b91c1c;
-  --chart-1: #2563eb;
-  --chart-2: #16a36a;
+  --warning-foreground: #a35304;
+  --critical: #d92d20;
+  --critical-foreground: #b42318;
+  --chart-1: #2457d6;
+  --chart-2: #15925f;
   --chart-3: #d97706;
   --chart-4: #ea580c;
-  --chart-5: #dc2626;
+  --chart-5: #d92d20;
   --radius: 0.625rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #172554;
-  --sidebar-primary: #2563eb;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eff6ff;
-  --sidebar-accent-foreground: #1d4ed8;
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: #2563eb;
+  /* Branded deep-navy sidebar. */
+  --sidebar: #0f1b33;
+  --sidebar-foreground: #dfe6f3;
+  --sidebar-primary: #8aa8ff;
+  --sidebar-primary-foreground: #0f1b33;
+  --sidebar-accent: #1d2b4a;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1f2d4b;
+  --sidebar-ring: #8aa8ff;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #0b1220;
+  --foreground: #e6ebf5;
+  --card: #111a2c;
+  --card-foreground: #e6ebf5;
+  --popover: #111a2c;
+  --popover-foreground: #e6ebf5;
+  --primary: #7096ff;
+  --primary-foreground: #0b1220;
+  --secondary: #18233a;
+  --secondary-foreground: #e6ebf5;
+  --muted: #18233a;
+  --muted-foreground: #98a3b9;
+  --accent: #1a2744;
+  --accent-foreground: #cfdcff;
+  --destructive: #f97066;
+  --border: #22304b;
+  --input: #2c3b5a;
+  --ring: #7096ff;
+  --healthy: #3ccb8f;
+  --healthy-foreground: #6ee0ac;
+  --warning: #f5b544;
+  --warning-foreground: #f8c96b;
+  --critical: #f97066;
+  --critical-foreground: #fda29b;
+  --chart-1: #7096ff;
+  --chart-2: #3ccb8f;
+  --chart-3: #f5b544;
+  --chart-4: #fb8c4b;
+  --chart-5: #f97066;
+  --sidebar: #08101e;
+  --sidebar-foreground: #dfe6f3;
+  --sidebar-primary: #8aa8ff;
+  --sidebar-primary-foreground: #08101e;
+  --sidebar-accent: #17233d;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1a2640;
+  --sidebar-ring: #8aa8ff;
 }
 
 @layer base {
@@ -139,13 +148,17 @@
   html {
     @apply font-sans;
   }
+  /* Numbers line up in every table. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
 }
 /* Ageing band colours (0–59, 60–89, 90–119, 120+), used for bars and indicators. */
 :root {
-  --ageing-1: #16a36a;
+  --ageing-1: #15925f;
   --ageing-2: #d97706;
   --ageing-3: #ea580c;
-  --ageing-4: #dc2626;
+  --ageing-4: #d92d20;
 }
 
 .dark {

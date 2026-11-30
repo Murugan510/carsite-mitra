@@ -62,9 +62,12 @@ export const AGEING_RULES: readonly AgeingRule[] = [
   },
 ];
 
-/** The brief does not specify the 120+ intervention's form or cost; say so rather than invent one. */
+/**
+ * The brief gives no cost for the 120+ intervention. Demo assumption: the person
+ * activating it enters a daily budget, so no value is invented.
+ */
 export const ESCALATED_INTERVENTION_DESCRIPTION =
-  "The brief does not specify the form or cost of this intervention.";
+  "The brief doesn't state a cost for this intervention, so you set a daily budget when you activate it.";
 
 export function getAgeingActionDescription(category: AgeingCategory): string | null {
   return category === "120+" ? ESCALATED_INTERVENTION_DESCRIPTION : null;
@@ -179,4 +182,17 @@ export function requiresAttention(input: {
     input.recommendationStatus !== "rejected" &&
     input.recommendationStatus !== "deferred"
   );
+}
+
+/**
+ * Promotion bands with no stated cost (120+) need a daily budget entered at activation.
+ * The 0–59 band also has no cost but is never promoted.
+ */
+export function requiresEnteredBudget(rule: AgeingRule): boolean {
+  return rule.dailyCostEur === null && rule.minDays >= PROMOTION_THRESHOLD_DAYS;
+}
+
+/** A valid entered daily budget: whole euros, at least €1. */
+export function isValidDailyBudget(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
 }

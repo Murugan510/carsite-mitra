@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AGEING_BG_CLASS } from "@/lib/ageing-styles";
-import { formatNumber } from "@/lib/format";
+import { describeDealershipScope, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AgeingBucket, DealershipSummary } from "@/types/dashboard";
 
@@ -47,27 +47,29 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
     <Card>
       <CardHeader>
         <CardTitle>By dealership</CardTitle>
-        <CardDescription>Stock health compared across the three locations.</CardDescription>
+        <CardDescription>
+          Stock health {describeDealershipScope(dealerships.map((d) => d.name))}.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="hidden xl:block">
           <Table>
             <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead scope="col" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <TableRow>
+                <TableHead scope="col">
                   Dealership
                 </TableHead>
-                <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <TableHead scope="col" className="text-right">
                   In stock
                 </TableHead>
-                <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <TableHead scope="col" className="text-right">
                   Avg days
                 </TableHead>
                 {buckets.map((b) => (
                   <TableHead
                     key={b.category}
                     scope="col"
-                    className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                    className="text-right"
                   >
                     <span className="inline-flex items-center justify-end gap-1.5">
                       <span className={cn("size-2 shrink-0 rounded-full", AGEING_BG_CLASS[b.category])} aria-hidden />
@@ -75,13 +77,13 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
                     </span>
                   </TableHead>
                 ))}
-                <TableHead scope="col" className="hidden w-28 text-xs font-semibold uppercase tracking-wider text-muted-foreground 2xl:table-cell">
+                <TableHead scope="col" className="hidden w-28 2xl:table-cell">
                   Ageing mix
                 </TableHead>
-                <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <TableHead scope="col" className="text-right">
                   Attention
                 </TableHead>
-                <TableHead scope="col" className="text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <TableHead scope="col" className="text-right">
                   Active campaigns
                 </TableHead>
               </TableRow>
@@ -89,32 +91,32 @@ export function DealershipBreakdown({ dealerships, buckets }: Props) {
             <TableBody className="tabular-nums">
               {dealerships.map((d) => (
                 <TableRow key={d.id}>
-                  <TableHead scope="row" className="py-3 font-medium text-foreground">
+                  <TableHead scope="row" className="font-medium text-foreground">
                     {d.name}
                   </TableHead>
-                  <TableCell className="py-3 text-right font-medium text-foreground">
+                  <TableCell className="text-right font-medium text-foreground">
                     {formatNumber(d.inStock)}
                   </TableCell>
-                  <TableCell className="py-3 text-right text-muted-foreground">
+                  <TableCell className="text-right text-muted-foreground">
                     {d.averageDaysInStock.toFixed(1)}
                   </TableCell>
                   {buckets.map((b) => (
-                    <TableCell key={b.category} className="py-3 text-right text-muted-foreground">
+                    <TableCell key={b.category} className="text-right text-muted-foreground">
                       {formatNumber(d.ageing[b.category])}
                     </TableCell>
                   ))}
-                  <TableCell className="hidden py-3 2xl:table-cell">
+                  <TableCell className="hidden 2xl:table-cell">
                     <DealershipAgeingBar dealership={d} buckets={buckets} />
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "py-3 text-right font-semibold",
+                      "text-right font-semibold",
                       d.requiringAttention > 0 ? "text-warning-foreground" : "text-foreground",
                     )}
                   >
                     {formatNumber(d.requiringAttention)}
                   </TableCell>
-                  <TableCell className="py-3 text-right font-medium text-foreground">
+                  <TableCell className="text-right font-medium text-foreground">
                     {formatNumber(d.activeCampaigns)}
                   </TableCell>
                 </TableRow>

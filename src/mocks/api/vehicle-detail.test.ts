@@ -231,3 +231,96 @@ describe("vehicle-detail mock API", () => {
     expect(afterCancel.flagExplanation.flagged).toBe(true);
   });
 });
+
+describe("120+ escalated promotion: daily budget set at activation", () => {
+  const activate = (
+    db: ReturnType<typeof createSeed>,
+    vehicleId: string,
+    extra: { dailyBudgetEur?: number; simulateFailure?: boolean } = {},
+  ) => {
+    const rec = db.recommendations.find((r) => r.vehicleId === vehicleId)!;
+    return decideRecommendationInDb(
+      db,
+      { vehicleId, recommendationId: rec.id, decision: "activate", role: "marketing_manager", ...extra },
+      now,
+    );
+  };
+
+  it("rejects activation without a valid whole-euro budget (400) and creates no campaign", () => {
+    const db = createSeed(now);
+    const v = findPendingVehicle(db, 120);
+    for (const dailyBudgetEur of [undefined, 0, -5, 12.5]) {
+      let caught: unknown;
+      try {
+        activate(db, v.id, { dailyBudgetEur });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(MockApiError);
+      expect((caught as MockApiError).status).toBe(400);
+    }
+    expect(db.campaigns.some((c) => c.vehicleId === v.id)).toBe(false);
+  });
+
+  it("stores the entered budget on the campaign and history, and keeps it through retry", () => {
+    const db = createSeed(now);
+    const v = findPendingVehicle(db, 120);
+    expect(() => activate(db, v.id, { dailyBudgetEur: 150, simulateFailure: true })).toThrow(
+      MockApiError,
+    );
+    const failed = db.campaigns.find((c) => c.vehicleId === v.id)!;
+    expect(failed.dailyCostEur).toBe(150);
+    expect(
+      db.campaignHistory.find((h) => h.campaignId === failed.id && h.type === "activation_requested")
+        ?.note,
+    ).toMatch(/€150\/day entered at activation/);
+
+    const retried = retryCampaignInDb(db, { campaignId: failed.id, role: "marketing_manager" }, now);
+    expect(retried.campaigns[0].status).toBe("active");
+    expect(retried.campaigns[0].dailyCostEur).toBe(150);
+  });
+
+  it("ignores a budget for bands with a stated cost (brief rate wins)", () => {
+    const db = createSeed(now);
+    const v = db.vehicles.find((x) => {
+      if (x.status !== "available") return false;
+      const rec = db.recommendations.find((r) => r.vehicleId === x.id && r.status === "pending");
+      if (!rec || db.campaigns.some((c) => c.vehicleId === x.id)) return false;
+      const d = getVehicleDetailInDb(db, x.id, now).daysInStock;
+      return d >= 60 && d < 90;
+    })!;
+    const detail = activate(db, v.id, { dailyBudgetEur: 999 });
+    expect(detail.campaigns[0].dailyCostEur).toBe(50);
+  });
+});
+
+describe("campaign type and cost always come from the current band", () => {
+  it("activates a TikTok campaign at €100/day even if the stored recommendation is from 60–89", () => {
+    const db = createSeed(now);
+    const v = db.vehicles.find((x) => {
+      if (x.status !== "available" || db.campaigns.some((c) => c.vehicleId === x.id)) return false;
+      const rec = db.recommendations.find((r) => r.vehicleId === x.id && r.status === "pending");
+      const d = getVehicleDetailInDb(db, x.id, now).daysInStock;
+      return Boolean(rec) && d >= 90 && d < 120;
+    })!;
+    const rec = db.recommendations.find((r) => r.vehicleId === v.id)!;
+    // Simulate a recommendation created while the vehicle was still in the 60–89 band.
+    Object.assign(rec, {
+      ageingCategory: "60-89",
+      action: "social_media_promotion",
+      channel: "Social media",
+      dailyCostEur: 50,
+    });
+
+    const before = getVehicleDetailInDb(db, v.id, now);
+    expect(before.recommendation).toMatchObject({ channel: "TikTok", dailyCostEur: 100 });
+
+    const after = decideRecommendationInDb(
+      db,
+      { vehicleId: v.id, recommendationId: rec.id, decision: "activate", role: "marketing_manager" },
+      now,
+    );
+    expect(after.campaigns[0]).toMatchObject({ type: "enhanced_tiktok_promotion", dailyCostEur: 100 });
+    expect(rec).toMatchObject({ ageingCategory: "90-119", action: "enhanced_tiktok_promotion" });
+  });
+});

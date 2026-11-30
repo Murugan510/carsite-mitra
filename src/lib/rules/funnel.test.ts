@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Campaign, CampaignEnquiry, Vehicle } from "@/types/domain";
 
-import { computeCampaignFunnel, finalizeFunnelMetrics } from "./funnel";
+import {
+  calculateCampaignSpendEur,
+  computeCampaignFunnel,
+  finalizeFunnelMetrics,
+} from "./funnel";
 
 const baseVehicle: Vehicle = {
   id: "veh-151",
@@ -163,5 +167,20 @@ describe("computeCampaignFunnel attribution and integrity", () => {
     });
     expect(unattributed.attributedSales).toBe(0);
     expect(unattributed.costPerAttributedSaleEur).toBeNull();
+  });
+});
+
+describe("calculateCampaignSpendEur with budget changes", () => {
+  it("charges each day at the budget in effect that day (a change applies from its day)", () => {
+    // Active 10 days from 1 Nov; €150 until 5 Nov, €200 from 5 Nov.
+    const spend = calculateCampaignSpendEur(200, 10, "2026-11-01T10:00:00.000Z", [
+      { occurredAt: "2026-11-05T09:00:00.000Z", fromEur: 150, toEur: 200 },
+    ]);
+    expect(spend).toBe(4 * 150 + 6 * 200);
+  });
+
+  it("keeps the simple formula without changes, minimum one billable day", () => {
+    expect(calculateCampaignSpendEur(100, 0, "2026-11-01T10:00:00.000Z")).toBe(100);
+    expect(calculateCampaignSpendEur(null, 5, "2026-11-01T10:00:00.000Z")).toBe(0);
   });
 });

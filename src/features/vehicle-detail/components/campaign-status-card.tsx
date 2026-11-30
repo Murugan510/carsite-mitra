@@ -1,13 +1,17 @@
-import { Ban, Megaphone, RotateCw } from "lucide-react";
+import { AlertCircle, Ban, Megaphone, RotateCw } from "lucide-react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDailyCost, formatDate, formatTime } from "@/lib/format";
+import { formatCampaignDailyCost, formatDate, formatTime } from "@/lib/format";
 import { AGEING_RULES } from "@/lib/rules/ageing";
 import { canRetryOrCancelCampaign, getRoleLabel } from "@/lib/rules/permissions";
-import { describeCampaignLifecycle, type CampaignLifecycleKind } from "@/lib/rules/recommendation";
+import {
+  describeCampaignLifecycle,
+  getUpgradeTarget,
+  type CampaignLifecycleKind,
+} from "@/lib/rules/recommendation";
 import type {
   Campaign,
   CampaignHistoryRecord,
@@ -15,6 +19,8 @@ import type {
   UserRole,
   VehicleStatus,
 } from "@/types/domain";
+
+import { CampaignBudgetEditor, CampaignUpgradePrompt } from "./campaign-change-controls";
 
 type Props = {
   campaigns: Campaign[];
@@ -24,6 +30,11 @@ type Props = {
   isMutating: boolean;
   onRetry: (campaignId: string) => void;
   onCancel: (campaignId: string) => void;
+  daysInStock: number;
+  /** Error from the last budget change or upgrade, shown under the campaigns. */
+  changeError?: Error | null;
+  onChangeBudget: (campaignId: string, dailyBudgetEur: number) => void;
+  onUpgrade: (campaignId: string, dailyBudgetEur?: number) => void;
 };
 
 const LIFECYCLE_BADGE: Record<
@@ -45,6 +56,7 @@ const CAMPAIGN_BADGE: Record<
   activation_failed: { label: "Activation failed", variant: "destructive" },
   cancelled: { label: "Cancelled", variant: "outline" },
   stopped: { label: "Stopped (sold)", variant: "secondary" },
+  upgraded: { label: "Upgraded", variant: "secondary" },
 };
 
 const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
@@ -53,6 +65,8 @@ const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
   activation_failed: "Activation failed",
   cancelled: "Campaign cancelled",
   stopped: "Campaign stopped",
+  budget_changed: "Daily budget changed",
+  upgraded: "Upgraded to a higher band",
 };
 
 export function CampaignStatusCard({
@@ -63,6 +77,10 @@ export function CampaignStatusCard({
   isMutating,
   onRetry,
   onCancel,
+  daysInStock,
+  changeError = null,
+  onChangeBudget,
+  onUpgrade,
 }: Props) {
   const canManage = canRetryOrCancelCampaign(role);
   const lifecycle = describeCampaignLifecycle(campaigns, vehicleStatus);
@@ -106,7 +124,7 @@ export function CampaignStatusCard({
                         <Badge variant={badge.variant}>{badge.label}</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatDailyCost(c.dailyCostEur)} · Created {formatDate(c.createdAt)}
+                        {formatCampaignDailyCost(c.dailyCostEur, c.type)} · Created {formatDate(c.createdAt)}
                         {c.activatedAt && ` · Activated ${formatDate(c.activatedAt)}`}
                         {c.endedAt && ` · Ended ${formatDate(c.endedAt)}`}
                       </p>
@@ -147,10 +165,41 @@ export function CampaignStatusCard({
                       )}
                     </div>
                   </div>
+                  {c.status === "active" && canManage && c.type === "escalated_intervention" && (
+                    <div className="mt-2">
+                      <CampaignBudgetEditor
+                        key={`${c.id}-${c.dailyCostEur}`}
+                        campaign={c}
+                        disabled={isMutating}
+                        onChangeBudget={onChangeBudget}
+                      />
+                    </div>
+                  )}
+                  {c.status === "active" &&
+                    canManage &&
+                    vehicleStatus === "available" &&
+                    getUpgradeTarget(c.type, daysInStock) && (
+                      <CampaignUpgradePrompt
+                        campaign={c}
+                        daysInStock={daysInStock}
+                        disabled={isMutating}
+                        onUpgrade={onUpgrade}
+                      />
+                    )}
                 </li>
               );
             })}
           </ul>
+        )}
+
+        {changeError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{changeError.message}</span>
+          </div>
         )}
 
         {history.length > 0 && (

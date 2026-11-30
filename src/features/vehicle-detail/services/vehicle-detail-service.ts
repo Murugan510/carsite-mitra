@@ -3,13 +3,17 @@ import {
   decideRecommendation as mockDecideRecommendation,
   getVehicleDetail as mockGetVehicleDetail,
   retryCampaign as mockRetryCampaign,
+  updateCampaignBudget as mockUpdateCampaignBudget,
   updateDemoVehicleStatus as mockUpdateDemoVehicleStatus,
+  upgradeCampaign as mockUpgradeCampaign,
 } from "@/mocks/api/vehicle-detail";
 import type { UserRole, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
   RetryCampaignInput,
+  UpdateCampaignBudgetInput,
+  UpgradeCampaignInput,
   VehicleDetail,
 } from "@/types/vehicle-detail";
 
@@ -35,4 +39,14 @@ export function updateDemoVehicleStatus(input: {
   role: UserRole;
 }): Promise<VehicleDetail> {
   return mockUpdateDemoVehicleStatus(input);
+}
+
+/** `PATCH /api/campaigns/{id}/budget` (120+ escalated campaigns only). */
+export function updateCampaignBudget(input: UpdateCampaignBudgetInput): Promise<VehicleDetail> {
+  return mockUpdateCampaignBudget(input);
+}
+
+/** `POST /api/campaigns/{id}/upgrade`: move an active campaign to the vehicle's current band. */
+export function upgradeCampaign(input: UpgradeCampaignInput): Promise<VehicleDetail> {
+  return mockUpgradeCampaign(input);
 }

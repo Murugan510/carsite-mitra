@@ -23,7 +23,7 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
 - Inspect only the files relevant to the task.
 - Don't rewrite working code without a reason.
 - Avoid unnecessary dependencies and abstractions.
-- **Never invent backend capabilities or business rules.** If the brief doesn't specify something (e.g. the 120+ day intervention cost), leave it unspecified in data and UI and flag it. Don't make up a value.
+- **Never invent backend capabilities or business rules.** If the brief doesn't specify something, leave it unspecified in data and UI and flag it. Don't make up a value. (The 120+ cost is the one place the user decided otherwise: the person activating enters a daily budget; see below.)
 - After each change, run targeted checks: lint, type-check and tests (once a test runner is added).
 - Keep responses concise.
 - Update this file when an important decision changes.
@@ -40,9 +40,9 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
   | 0–59     | Standard listing and monitoring                         | not specified     |
   | 60–89    | Social media promotion                                  | €50/day           |
   | 90–119   | Enhanced TikTok promotion                               | €100/day          |
-  | 120+     | Escalated promotion / additional marketing intervention | **not specified** |
+  | 120+     | Escalated promotion / additional marketing intervention | **not specified** → daily budget entered at activation |
 
-  A cost that isn't specified is `null` in data and shows as "Not specified" in the UI. The 0–59 band shows "No paid promotion". Campaign duration isn't specified either, so there's no planned duration and no planned total cost. Insights shows only elapsed spend to date (see the product assumptions below). The 120+ label is the brief's wording; no review process or cost is invented for it.
+  The 0–59 band shows "No paid promotion". **120+ (decided with the user, a demo assumption):** the brief gives no cost, so activating a 120+ recommendation requires a whole-euro daily budget (≥ €1), entered on the vehicle page (`requiresEnteredBudget` / `isValidDailyBudget` in `src/lib/rules/ageing.ts`; the mock API returns 400 without one). The rule-level cost stays `null` and shows "Budget set at activation"; the campaign stores the entered budget (`dailyCostEur`), shows "€X/day · entered budget", keeps it through Retry, and Insights spend uses it. The history record notes the budget. Campaign duration isn't specified either, so there's no planned duration and no planned total cost. Insights shows only elapsed spend to date (see the product assumptions below). The 120+ label is the brief's wording; no review process or cost is invented for it.
 - **Demo roles** (proposed, see PROJECT_CONTEXT.md §1.4): Dealer Admin, Sales Manager and Marketing Manager. The permission map lives in one module. Frontend checks are for UX only; the mock API enforces permissions.
 - **Navigation and module access** (`MODULE_ACCESS` in `src/lib/rules/permissions.ts`, which the nav, route guard and list APIs all use):
 
@@ -63,7 +63,7 @@ Dealership Inventory & Sales Intelligence Platform, built for TheCarSite intervi
   | At risk (`at-risk`)         | In stock, 60+ days, incl. reserved / rejected / deferred         | Sales Manager     |
   | Ready to promote (`ready`)  | Available, 60+ days, recommendation not rejected / deferred      | Marketing Manager |
 
-  Every role can open every view. Row actions (Activate / Retry / Cancel) appear only in the Ready view and only for roles with those permissions; enabled state comes from the API's `canActivate` (via `evaluateRecommendationDecision`). Each row shows one status and a one-line next action, both from pure functions in `features/inventory/utils/row-display.ts`; the full "why flagged" explanation is on the vehicle page only. **120+ days:** the list shows *Escalate · Cost not set* and a **Review** link instead of one-click Activate (the user's decision; the cost and form stay unspecified). The seed keeps only a few 120+ vehicles. `/sales-health`, `/promote` and `/campaign-opportunities` are 307 redirects in `next.config.ts`.
+  Every role can open every view. Row actions (Activate / Retry / Cancel) appear only in the Ready view and only for roles with those permissions; enabled state comes from the API's `canActivate` (via `evaluateRecommendationDecision`). Each row shows one status and a one-line next action, both from pure functions in `features/inventory/utils/row-display.ts`; the full "why flagged" explanation is on the vehicle page only. **120+ days:** the list shows *Escalate · Budget set at activation* and a **Review** link instead of one-click Activate, because the budget is entered on the vehicle page. The seed keeps only a few 120+ vehicles. `/sales-health`, `/promote` and `/campaign-opportunities` are 307 redirects in `next.config.ts`.
 - **Insights** shows aggregates only. Per-campaign outcome (sample data, not causal) is on the Campaigns detail card.
 
 - A vehicle can have **multiple recommendations and multiple campaigns**.
@@ -184,10 +184,13 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 ### Product assumptions (shown in the UI where relevant)
 
 - **In stock** means status `available` or `reserved`. Sold vehicles are excluded, including from the Stock list's default view (they're reachable via the status filter).
-- **Days in stock** is the number of whole calendar days from `dateAdded` to today. It's always derived, never stored.
+- **Days in stock** is the number of whole calendar days from `dateAdded` to today, or to the sale date for sold vehicles (read from the inventory history's `status_changed` → `sold` record, `getSoldAtByVehicle` in `src/mocks/db.ts`). It's always derived, never stored. Sold and reserved vehicles show no next action (reserved blocks activation).
 - **Average days in stock** is the mean days in stock across in-stock vehicles, rounded to one decimal.
 - **Requiring attention** (`requiresAttention` in `src/lib/rules/ageing.ts`) means awaiting a decision: `available`, 60+ days, no active campaign, and the recommendation isn't `rejected` or `deferred`. Dashboard and Stock use this definition; it's a subset of the Ready to promote view.
 - **Ageing vs attention vs eligible:** the At risk view lists every in-stock vehicle aged 60+ days, including reserved, rejected and deferred ones, with their status shown. "Requiring attention" is the subset above. Activation eligibility is decided by `evaluateRecommendationDecision`.
+- **Recommendation follows the band:** a pending or deferred recommendation always reflects the vehicle's current ageing band (`alignRecommendationWithBand` in `src/lib/rules/recommendation.ts`), and activation takes the campaign type and cost from that same band. Activated and rejected recommendations keep the band they were decided in. An active campaign is not changed automatically when the vehicle enters a higher band; it is offered an upgrade (below).
+- **Upgrade (demo assumption, decided with the user):** when the vehicle of an active campaign enters a higher band (`getUpgradeTarget`), the Stock list shows *Upgrade to …* and the vehicle page offers **Upgrade**. Upgrading ends the old campaign with status `upgraded` (history `upgraded`, `replacedByCampaignId`), starts a campaign for the current band today (budget required at 120+), and moves the activated recommendation to the new band. Upgrades only go up. Blocked while reserved. `upgraded` campaigns are excluded from Insights' sale-rate denominator (the vehicle continues in the successor) but their spend counts. Mock API: `upgradeCampaignInDb`.
+- **Edit budget (demo assumption, decided with the user):** only active 120+ escalated campaigns have an editable daily budget (`updateCampaignBudgetInDb`; 400 invalid, 409 unchanged or brief-priced). The €50/€100 bands are fixed. Each change appends a `budget_changed` history record with `fromEur`/`toEur`; spend charges each day at the budget in effect that day (`calculateCampaignSpendEur`).
 - **Decisions:** *rejected* means declined, so it can't be activated. *Deferred* means postponed, so it can still be activated from the vehicle page. *Reserved* blocks activation (a demo assumption).
 - **Failed activation:** while a recommendation's linked campaign is `activation_failed`, a new activation is blocked (409) and the user is pointed to **Retry**. This prevents duplicate campaign records.
 - **Spend to date** (Insights) = stated daily cost × days active, with a minimum of 1 day. It's elapsed spend, not a planned total, because campaign duration isn't specified.
@@ -201,6 +204,8 @@ Feature-specific types can live in `features/<feature>/types.ts`. Move a type to
 - **Exports:** named exports everywhere, except where Next.js requires a default (`page.tsx`, `layout.tsx`, ...). No barrel `index.ts` files.
 - **Imports:** always use the `@/` alias across folders. Relative imports are only for files in the same folder.
 - **Styling:** Tailwind utilities and shadcn theme tokens (`bg-background`, `text-muted-foreground`, ...). Avoid raw hex colours. Merge classes with `cn()` from `@/lib/utils`.
+- **Theme:** tokens live in `src/app/globals.css` (light and a matching dark set): slate neutrals, brand blue `--primary`, and a deep-navy branded sidebar (`--sidebar-*`). Change colours there, never per component.
+- **Tables:** header and cell styling comes from `src/components/ui/table.tsx` (uppercase muted header band, 12px cell padding, 16px at the row edges, tabular numbers). Don't restyle headers per table. Alignment: text, dates and status badges left; numbers, money and days right (header too); actions right. Sortable numeric headers put the sort icon before the label so the label lines up with the numbers. Seven-column tables get full width, not half.
 - **Components:** small, single-purpose and typed via explicit `Props` types. Compose shadcn primitives instead of forking them.
 - **Accessibility:** semantic HTML, labelled form controls, `aria-hidden` on decorative icons, keyboard-reachable interactions.
 - **Dependencies:** don't add a package when a few lines of code will do. Justify any new dependency.

@@ -1,4 +1,5 @@
 import type {
+  CampaignType,
   AgeingCategory,
   CampaignStatus,
   Dealership,
@@ -83,6 +84,8 @@ export type VehicleListItem = {
   campaignStatus: CampaignStatus | null;
   /** Whether the *requesting role* may activate now (same rule as the API). */
   canActivate: boolean;
+  /** Set when the active campaign is for a lower band than the vehicle is in now. */
+  upgradeTo: CampaignType | null;
 };
 
 export type InventoryFacets = {

@@ -18,6 +18,8 @@ import {
   useDecideRecommendationMutation,
   useDemoVehicleStatusMutation,
   useRetryCampaignMutation,
+  useUpdateCampaignBudgetMutation,
+  useUpgradeCampaignMutation,
   useVehicleDetailQuery,
 } from "../hooks/use-vehicle-detail";
 import { CampaignStatusCard } from "./campaign-status-card";
@@ -39,6 +41,8 @@ export function VehicleDetailPage({ vehicleId }: Props) {
   const retryMutation = useRetryCampaignMutation(vehicleId);
   const cancelMutation = useCancelCampaignMutation(vehicleId);
   const statusMutation = useDemoVehicleStatusMutation(vehicleId);
+  const budgetMutation = useUpdateCampaignBudgetMutation(vehicleId);
+  const upgradeMutation = useUpgradeCampaignMutation(vehicleId);
 
   const activationKeyRef = useRef<string | null>(null);
 
@@ -46,7 +50,9 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     decideMutation.isPending ||
     retryMutation.isPending ||
     cancelMutation.isPending ||
-    statusMutation.isPending;
+    statusMutation.isPending ||
+    budgetMutation.isPending ||
+    upgradeMutation.isPending;
 
   const activeError =
     decideMutation.error ??
@@ -54,18 +60,23 @@ export function VehicleDetailPage({ vehicleId }: Props) {
     cancelMutation.error ??
     statusMutation.error ??
     null;
+  // Budget and upgrade errors are shown next to the campaign they belong to.
+  const campaignChangeError = budgetMutation.error ?? upgradeMutation.error ?? null;
 
   const resetMutationErrors = () => {
     decideMutation.reset();
     retryMutation.reset();
     cancelMutation.reset();
     statusMutation.reset();
+    budgetMutation.reset();
+    upgradeMutation.reset();
   };
 
   const handleDecide = (input: {
     decision: RecommendationDecision;
     note?: string;
     simulateFailure?: boolean;
+    dailyBudgetEur?: number;
   }) => {
     if (!data?.recommendation) return;
     resetMutationErrors();
@@ -85,6 +96,7 @@ export function VehicleDetailPage({ vehicleId }: Props) {
         note: input.note,
         idempotencyKey,
         simulateFailure: input.simulateFailure,
+        dailyBudgetEur: input.dailyBudgetEur,
       },
       {
         onSettled: () => {
@@ -196,6 +208,21 @@ export function VehicleDetailPage({ vehicleId }: Props) {
               onCancel={(campaignId) => {
                 resetMutationErrors();
                 cancelMutation.mutate({ campaignId, role });
+              }}
+              daysInStock={data.daysInStock}
+              changeError={campaignChangeError}
+              onChangeBudget={(campaignId, dailyBudgetEur) => {
+                resetMutationErrors();
+                budgetMutation.mutate({ campaignId, role, dailyBudgetEur });
+              }}
+              onUpgrade={(campaignId, dailyBudgetEur) => {
+                resetMutationErrors();
+                upgradeMutation.mutate({
+                  campaignId,
+                  role,
+                  dailyBudgetEur,
+                  idempotencyKey: crypto.randomUUID(),
+                });
               }}
             />
             <InventoryHistoryCard history={data.inventoryHistory} />

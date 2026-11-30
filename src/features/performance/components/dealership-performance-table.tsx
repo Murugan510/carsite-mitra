@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatEur, formatNumber } from "@/lib/format";
+import { describeDealershipScope, formatEur, formatNumber } from "@/lib/format";
 import type { DealershipPerformanceRow } from "@/types/performance";
 
 type Props = {
@@ -20,7 +20,8 @@ export function DealershipPerformanceTable({ rows }: Props) {
       <CardHeader>
         <CardTitle>By dealership</CardTitle>
         <CardDescription>
-          Campaign activity and demo sale outcomes across HSR Layout, Whitefield and Indiranagar.
+          Campaign activity and demo sale outcomes{" "}
+          {describeDealershipScope(rows.map((r) => r.dealershipName))}.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -100,6 +100,7 @@ export function CampaignFilters({
             <option value="activation_failed">Activation failed</option>
             <option value="cancelled">Cancelled</option>
             <option value="stopped">Stopped (sold)</option>
+            <option value="upgraded">Upgraded</option>
           </select>
         </div>
 

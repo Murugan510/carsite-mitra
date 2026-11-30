@@ -23,7 +23,14 @@ export function formatDailyCost(
   options: { noPromotion?: boolean } = {},
 ): string {
   if (options.noPromotion) return "No paid promotion";
-  return value === null ? "Not specified" : `${eur.format(value)}/day`;
+  // Only the 120+ band has no stated cost; its budget is entered at activation.
+  return value === null ? "Budget set at activation" : `${eur.format(value)}/day`;
+}
+
+/** A campaign's daily cost, marking budgets entered at activation (120+) apart from brief rates. */
+export function formatCampaignDailyCost(value: number | null, type: string): string {
+  const base = formatDailyCost(value);
+  return type === "escalated_intervention" && value !== null ? `${base} · entered budget` : base;
 }
 
 export function formatNumber(value: number): string {
@@ -46,4 +53,19 @@ export function formatCampaignDuration(days: number | null): string {
   if (days === null) return "N/A";
   if (days === 0) return "Less than 1 day";
   return formatDays(days);
+}
+
+const listFormat = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
+
+/** "A", "A and B", "A, B and C". */
+export function formatList(items: readonly string[]): string {
+  return listFormat.format(items);
+}
+
+/**
+ * Scope sentence for per-dealership sections, so a role limited to one dealership
+ * isn't told it is seeing all three.
+ */
+export function describeDealershipScope(names: readonly string[]): string {
+  return names.length === 1 ? `for ${names[0]} only (your assigned dealership)` : `across ${formatList(names)}`;
 }

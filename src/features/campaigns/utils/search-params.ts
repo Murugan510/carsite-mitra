@@ -20,6 +20,7 @@ const VALID_STATUSES: readonly CampaignStatus[] = [
   "activation_failed",
   "cancelled",
   "stopped",
+  "upgraded",
 ];
 const VALID_SORT_FIELDS: readonly CampaignSortField[] = [
   "createdAt",

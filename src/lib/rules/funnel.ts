@@ -1,6 +1,8 @@
 import type { Campaign, CampaignEnquiry, CampaignFunnelRecord, Vehicle } from "@/types/domain";
 import type { CampaignFunnelMetrics } from "@/types/performance";
 
+import { getCalendarDaysBetween } from "./ageing";
+
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -9,16 +11,37 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+export type BudgetChange = { occurredAt: string; fromEur: number | null; toEur: number };
+
+/**
+ * Elapsed spend = stated daily cost × billable days (minimum 1).
+ * With budget changes (120+ campaigns), each day is charged at the budget in effect on
+ * that calendar day; a change applies from the day it was made.
+ */
 export function calculateCampaignSpendEur(
   dailyCostEur: number | null,
   daysActive: number | null,
   activatedAt: string | null,
+  budgetChanges: readonly BudgetChange[] = [],
 ): number {
-  if (dailyCostEur === null || daysActive === null || !activatedAt) {
+  if (daysActive === null || !activatedAt) {
     return 0;
   }
   const billableDays = daysActive === 0 ? 1 : daysActive;
-  return billableDays * dailyCostEur;
+  if (budgetChanges.length === 0) {
+    return dailyCostEur === null ? 0 : billableDays * dailyCostEur;
+  }
+  const changes = [...budgetChanges].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+  const effectiveDay = changes.map((c) => getCalendarDaysBetween(activatedAt, c.occurredAt) ?? 0);
+  let total = 0;
+  for (let day = 0; day < billableDays; day++) {
+    let budget = changes[0].fromEur;
+    for (let i = 0; i < changes.length; i++) {
+      if (effectiveDay[i] <= day) budget = changes[i].toEur;
+    }
+    total += budget ?? 0;
+  }
+  return total;
 }
 
 export function finalizeFunnelMetrics(input: {
@@ -70,9 +93,15 @@ export function computeCampaignFunnel(input: {
   funnelRecord: CampaignFunnelRecord | undefined;
   enquiries: readonly CampaignEnquiry[];
   attributedVehicleIds: Set<string>;
+  budgetChanges?: readonly BudgetChange[];
 }): CampaignFunnelMetrics {
   const { campaign, vehicle, daysActive, funnelRecord, enquiries, attributedVehicleIds } = input;
-  const spend = calculateCampaignSpendEur(campaign.dailyCostEur, daysActive, campaign.activatedAt);
+  const spend = calculateCampaignSpendEur(
+    campaign.dailyCostEur,
+    daysActive,
+    campaign.activatedAt,
+    input.budgetChanges,
+  );
 
   if (campaign.status === "activation_failed" || !campaign.activatedAt) {
     return finalizeFunnelMetrics({

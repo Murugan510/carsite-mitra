@@ -13,7 +13,7 @@ function Brand() {
   return (
     <Link
       href="/dashboard"
-      className="flex items-center gap-2.5 rounded-lg text-base font-semibold tracking-tight text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex items-center gap-2.5 rounded-lg text-base font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
         <CarFront className="size-4" aria-hidden />
@@ -33,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-5">
           <Brand />
         </div>
@@ -43,7 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
         </nav>
         <div className="mt-auto border-t border-sidebar-border px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <p className="text-xs leading-relaxed text-sidebar-foreground/60">
             Case-study prototype. All data is sample data.
           </p>
         </div>

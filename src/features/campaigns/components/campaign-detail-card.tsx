@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatCampaignDuration,
-  formatDailyCost,
+  formatCampaignDailyCost,
   formatDate,
   formatEur,
   formatNumber,
@@ -36,6 +36,8 @@ const HISTORY_LABEL: Record<CampaignHistoryRecord["type"], string> = {
   activation_failed: "Activation failed",
   cancelled: "Campaign cancelled",
   stopped: "Campaign stopped",
+  budget_changed: "Daily budget changed",
+  upgraded: "Upgraded to a higher band",
 };
 
 export function CampaignDetailCard({
@@ -80,7 +82,7 @@ export function CampaignDetailCard({
                   <Badge variant="outline">{detail.item.channel}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {formatDailyCost(detail.item.dailyCostEur)} · {detail.item.dealershipName} ·{" "}
+                  {formatCampaignDailyCost(detail.item.dailyCostEur, detail.item.type)} · {detail.item.dealershipName} ·{" "}
                   <Link
                     href={`/inventory/${detail.item.vehicleId}`}
                     className="font-medium text-primary hover:underline"

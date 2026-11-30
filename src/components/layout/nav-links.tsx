@@ -64,13 +64,26 @@ export function NavLinks({ orientation }: Props) {
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 orientation === "horizontal" && "min-h-9 py-1.5",
-                active
-                  ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground ring-1 ring-primary/15"
-                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                orientation === "vertical"
+                  ? active
+                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--sidebar-primary)]"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  : active
+                    ? "bg-accent font-semibold text-accent-foreground"
+                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
               )}
             >
               <Icon
-                className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")}
+                className={cn(
+                  "size-4 shrink-0",
+                  orientation === "vertical"
+                    ? active
+                      ? "text-sidebar-primary"
+                      : "text-sidebar-foreground/60"
+                    : active
+                      ? "text-primary"
+                      : "text-muted-foreground",
+                )}
                 aria-hidden
               />
               {label}

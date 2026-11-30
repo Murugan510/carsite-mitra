@@ -51,7 +51,11 @@ export type RecommendedAction =
 export type CampaignType = Exclude<RecommendedAction, "standard_monitoring">;
 
 /** Proposed lifecycle; refined in the campaign workflow module. */
-export type CampaignStatus = "active" | "activation_failed" | "cancelled" | "stopped";
+/**
+ * `upgraded`: ended because the vehicle moved into a higher ageing band and a campaign for
+ * that band replaced it. `stopped`: ended because the vehicle was sold.
+ */
+export type CampaignStatus = "active" | "activation_failed" | "cancelled" | "stopped" | "upgraded";
 
 export type Campaign = {
   id: string;
@@ -101,8 +105,20 @@ export type CampaignHistoryRecord = {
   campaignId: string;
   vehicleId: string;
   occurredAt: IsoDateTime;
-  type: "activation_requested" | "activated" | "activation_failed" | "cancelled" | "stopped";
+  type:
+    | "activation_requested"
+    | "activated"
+    | "activation_failed"
+    | "cancelled"
+    | "stopped"
+    | "budget_changed"
+    | "upgraded";
   note?: string;
+  /** `budget_changed` only: daily budget before and after (whole €). */
+  fromEur?: number | null;
+  toEur?: number;
+  /** `upgraded` only: the campaign that replaced this one. */
+  replacedByCampaignId?: string;
 };
 
 export type EnquiryStatus = "pending" | "converted" | "lost";

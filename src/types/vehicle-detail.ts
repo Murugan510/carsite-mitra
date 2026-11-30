@@ -31,6 +31,8 @@ export type DecideRecommendationInput = {
   decision: RecommendationDecision;
   role: UserRole;
   note?: string;
+  /** Required when activating a 120+ recommendation (no stated cost in the brief). Whole €/day. */
+  dailyBudgetEur?: number;
   idempotencyKey?: string;
   /** Demo control to deterministically exercise activation failure & retry. */
   simulateFailure?: boolean;
@@ -45,4 +47,22 @@ export type RetryCampaignInput = {
 export type CancelCampaignInput = {
   campaignId: string;
   role: UserRole;
+};
+
+/** `PATCH /api/campaigns/{id}/budget`: 120+ escalated campaigns only. Whole euros per day. */
+export type UpdateCampaignBudgetInput = {
+  campaignId: string;
+  role: UserRole;
+  dailyBudgetEur: number;
+};
+
+/**
+ * `POST /api/campaigns/{id}/upgrade`: replace an active campaign with one for the vehicle's
+ * current (higher) band. `dailyBudgetEur` is required when the new band is 120+.
+ */
+export type UpgradeCampaignInput = {
+  campaignId: string;
+  role: UserRole;
+  dailyBudgetEur?: number;
+  idempotencyKey?: string;
 };

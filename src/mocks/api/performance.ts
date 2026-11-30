@@ -54,6 +54,10 @@ function buildCampaignItem(
     funnelRecord,
     enquiries: db.enquiries,
     attributedVehicleIds,
+    // 120+ budgets can change mid-campaign; spend uses the budget in effect each day.
+    budgetChanges: db.campaignHistory
+      .filter((h) => h.campaignId === campaign.id && h.type === "budget_changed" && h.toEur !== undefined)
+      .map((h) => ({ occurredAt: h.occurredAt, fromEur: h.fromEur ?? null, toEur: h.toEur as number })),
   });
 
   return {
@@ -80,6 +84,8 @@ function buildCampaignItem(
 
 function summarizeGroup(items: CampaignPerformanceItem[]) {
   const active = items.filter((i) => i.status === "active");
+  // Upgraded campaigns continue in their successor, so counting them here would count
+  // the same vehicle twice in the sale-rate denominator. Their spend still counts.
   const completed = items.filter((i) => i.status === "cancelled" || i.status === "stopped");
   const sold = items.filter((i) => i.soldAfterActivation);
   const denominator = active.length + completed.length;

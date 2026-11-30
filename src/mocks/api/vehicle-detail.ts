@@ -1,26 +1,38 @@
 import { delay, MockApiError, mockResponse } from "@/lib/mock-api";
-import { getAgeingRule, getDaysInStock } from "@/lib/rules/ageing";
+import {
+  AGEING_RULES,
+  getAgeingRule,
+  getDaysInStock,
+  isValidDailyBudget,
+  requiresEnteredBudget,
+} from "@/lib/rules/ageing";
 import { assessOlderModelRisk } from "@/lib/rules/older-model";
 import {
+  canActivateCampaign,
   canRetryOrCancelCampaign,
   getRoleLabel,
   isDealershipInScope,
   ROLE_PERMISSIONS,
 } from "@/lib/rules/permissions";
 import {
+  alignRecommendationWithBand,
   evaluateRecommendationDecision,
   explainVehicleFlag,
+  getCampaignTypeForDays,
+  getUpgradeTarget,
   hasPendingFailedActivation,
 } from "@/lib/rules/recommendation";
-import type { Campaign, UserRole, VehicleStatus } from "@/types/domain";
+import type { Campaign, UserRole, Vehicle, VehicleStatus } from "@/types/domain";
 import type {
   CancelCampaignInput,
   DecideRecommendationInput,
   RetryCampaignInput,
+  UpdateCampaignBudgetInput,
+  UpgradeCampaignInput,
   VehicleDetail,
 } from "@/types/vehicle-detail";
 
-import { getDb, type MockDb } from "../db";
+import { getDaysInStockEnd, getDb, getSoldAtByVehicle, type MockDb } from "../db";
 import { markVehicleSoldInDb } from "./vehicles";
 
 export function getVehicleDetailInDb(
@@ -47,7 +59,11 @@ export function getVehicleDetailInDb(
     );
   }
 
-  const daysInStock = getDaysInStock(vehicle.dateAdded, now);
+  // Sold vehicles: days stop at the sale date.
+  const daysInStock = getDaysInStock(
+    vehicle.dateAdded,
+    getDaysInStockEnd(vehicle, getSoldAtByVehicle(db), now),
+  );
   const rule = getAgeingRule(daysInStock);
 
   const campaigns = db.campaigns
@@ -55,7 +71,12 @@ export function getVehicleDetailInDb(
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const hasActiveCampaign = campaigns.some((c) => c.status === "active");
-  const recommendation = db.recommendations.find((r) => r.vehicleId === vehicle.id) ?? null;
+  const storedRecommendation = db.recommendations.find((r) => r.vehicleId === vehicle.id) ?? null;
+  // An undecided recommendation always shows the current band's action, channel and cost.
+  const recommendation =
+    storedRecommendation && vehicle.status !== "sold"
+      ? alignRecommendationWithBand(storedRecommendation, daysInStock)
+      : storedRecommendation;
 
   const inventoryHistory = db.inventoryHistory
     .filter((h) => h.vehicleId === vehicle.id)
@@ -135,6 +156,15 @@ export function decideRecommendationInDb(
     );
   }
 
+  const activationRule = getAgeingRule(daysInStock);
+  const needsBudget = input.decision === "activate" && requiresEnteredBudget(activationRule);
+  if (needsBudget && !isValidDailyBudget(input.dailyBudgetEur)) {
+    throw new MockApiError(
+      "Enter a daily budget (whole euros, at least €1). The brief states no cost for 120+ day promotion.",
+      400,
+    );
+  }
+
   if (input.idempotencyKey) {
     db.processedIdempotencyKeys.push(input.idempotencyKey);
   }
@@ -142,13 +172,21 @@ export function decideRecommendationInDb(
   const nowIso = now.toISOString();
 
   if (input.decision === "activate") {
-    const rule = getAgeingRule(daysInStock);
+    const rule = activationRule;
+    // Type and cost both come from the vehicle's current band, never a stale recommendation.
+    const type = getCampaignTypeForDays(daysInStock);
+    if (!type) {
+      throw new MockApiError("Vehicles under 60 days in stock are not promoted.", 409);
+    }
+    // Bring the stored recommendation up to the band the campaign is created in.
+    Object.assign(recommendation, alignRecommendationWithBand(recommendation, daysInStock));
+    const dailyCostEur = needsBudget ? (input.dailyBudgetEur ?? null) : rule.dailyCostEur;
     const campaignId = `cmp-${String(db.campaigns.length + 1).padStart(3, "0")}`;
     const newCampaign: Campaign = {
       id: campaignId,
       vehicleId: vehicle.id,
-      type: recommendation.action,
-      dailyCostEur: rule.dailyCostEur,
+      type,
+      dailyCostEur,
       status: input.simulateFailure ? "activation_failed" : "active",
       createdAt: nowIso,
       activatedAt: input.simulateFailure ? null : nowIso,
@@ -162,7 +200,9 @@ export function decideRecommendationInDb(
       vehicleId: vehicle.id,
       occurredAt: nowIso,
       type: "activation_requested",
-      note: `Requested by ${getRoleLabel(input.role)}`,
+      note: needsBudget
+        ? `Requested by ${getRoleLabel(input.role)} · daily budget €${dailyCostEur}/day entered at activation`
+        : `Requested by ${getRoleLabel(input.role)}`,
     });
 
     if (input.simulateFailure) {
@@ -349,6 +389,180 @@ export function cancelCampaignInDb(
   return getVehicleDetailInDb(db, campaign.vehicleId, now);
 }
 
+/** Shared guard for campaign changes: permission, existence, dealership scope, active. */
+function getActiveManageableCampaign(
+  db: MockDb,
+  campaignId: string,
+  role: UserRole,
+  action: string,
+): { campaign: Campaign; vehicle: Vehicle } {
+  if (!canRetryOrCancelCampaign(role) || !canActivateCampaign(role)) {
+    throw new MockApiError(`${getRoleLabel(role)} does not have permission to ${action}.`, 403);
+  }
+  const campaign = db.campaigns.find((c) => c.id === campaignId);
+  if (!campaign) {
+    throw new MockApiError(`Campaign "${campaignId}" was not found.`, 404);
+  }
+  const vehicle = db.vehicles.find((v) => v.id === campaign.vehicleId);
+  if (!vehicle) {
+    throw new MockApiError(`Vehicle "${campaign.vehicleId}" was not found.`, 404);
+  }
+  if (!isDealershipInScope(role, vehicle.dealershipId)) {
+    throw new MockApiError(
+      `${getRoleLabel(role)} does not have access to this dealership's campaigns.`,
+      403,
+    );
+  }
+  if (campaign.status !== "active") {
+    throw new MockApiError(`Only active campaigns allow you to ${action}.`, 409);
+  }
+  return { campaign, vehicle };
+}
+
+/**
+ * Change the daily budget of an active 120+ escalated campaign. Brief-priced bands
+ * (€50 / €100) are fixed. The change is appended to history with old and new values;
+ * spend is charged at the budget in effect each day.
+ */
+export function updateCampaignBudgetInDb(
+  db: MockDb,
+  input: UpdateCampaignBudgetInput,
+  now: Date = new Date(),
+): VehicleDetail {
+  const { campaign } = getActiveManageableCampaign(
+    db,
+    input.campaignId,
+    input.role,
+    "change the budget",
+  );
+  if (campaign.type !== "escalated_intervention") {
+    throw new MockApiError(
+      "Only 120+ escalated campaigns have an editable budget; other bands use the brief's stated cost.",
+      409,
+    );
+  }
+  if (!isValidDailyBudget(input.dailyBudgetEur)) {
+    throw new MockApiError("Enter a daily budget in whole euros, at least €1.", 400);
+  }
+  if (input.dailyBudgetEur === campaign.dailyCostEur) {
+    throw new MockApiError(`The daily budget is already €${input.dailyBudgetEur}/day.`, 409);
+  }
+
+  const fromEur = campaign.dailyCostEur;
+  campaign.dailyCostEur = input.dailyBudgetEur;
+  db.campaignHistory.push({
+    id: `ch-${campaign.id}-${db.campaignHistory.length + 1}`,
+    campaignId: campaign.id,
+    vehicleId: campaign.vehicleId,
+    occurredAt: now.toISOString(),
+    type: "budget_changed",
+    fromEur,
+    toEur: input.dailyBudgetEur,
+    note: `€${fromEur ?? "?"}/day → €${input.dailyBudgetEur}/day by ${getRoleLabel(input.role)}`,
+  });
+
+  return getVehicleDetailInDb(db, campaign.vehicleId, now);
+}
+
+/**
+ * Replace an active campaign with one for the vehicle's current, higher band
+ * (e.g. Social media → TikTok at 90 days). The old campaign ends as `upgraded`
+ * and links to its replacement; the recommendation moves to the new band.
+ */
+export function upgradeCampaignInDb(
+  db: MockDb,
+  input: UpgradeCampaignInput,
+  now: Date = new Date(),
+): VehicleDetail {
+  const { campaign, vehicle } = getActiveManageableCampaign(
+    db,
+    input.campaignId,
+    input.role,
+    "upgrade the campaign",
+  );
+  if (input.idempotencyKey && db.processedIdempotencyKeys.includes(input.idempotencyKey)) {
+    return getVehicleDetailInDb(db, vehicle.id, now);
+  }
+  if (vehicle.status !== "available") {
+    throw new MockApiError("Cannot upgrade while the vehicle is reserved for a buyer.", 409);
+  }
+
+  const daysInStock = getDaysInStock(vehicle.dateAdded, now);
+  const target = getUpgradeTarget(campaign.type, daysInStock);
+  if (!target) {
+    throw new MockApiError("This campaign already matches the vehicle's ageing band.", 409);
+  }
+  const rule = getAgeingRule(daysInStock);
+  const needsBudget = requiresEnteredBudget(rule);
+  if (needsBudget && !isValidDailyBudget(input.dailyBudgetEur)) {
+    throw new MockApiError(
+      "Enter a daily budget (whole euros, at least €1). The brief states no cost for 120+ day promotion.",
+      400,
+    );
+  }
+  if (input.idempotencyKey) db.processedIdempotencyKeys.push(input.idempotencyKey);
+
+  const nowIso = now.toISOString();
+  const newId = `cmp-${String(db.campaigns.length + 1).padStart(3, "0")}`;
+  const dailyCostEur = needsBudget ? (input.dailyBudgetEur ?? null) : rule.dailyCostEur;
+  const fromChannel = AGEING_RULES.find((r) => r.action === campaign.type)?.channel ?? campaign.type;
+
+  campaign.status = "upgraded";
+  campaign.endedAt = nowIso;
+  db.campaignHistory.push({
+    id: `ch-${campaign.id}-${db.campaignHistory.length + 1}`,
+    campaignId: campaign.id,
+    vehicleId: vehicle.id,
+    occurredAt: nowIso,
+    type: "upgraded",
+    replacedByCampaignId: newId,
+    note: `${fromChannel} → ${rule.channel} at ${daysInStock} days by ${getRoleLabel(input.role)} (replaced by ${newId.toUpperCase()})`,
+  });
+
+  db.campaigns.push({
+    id: newId,
+    vehicleId: vehicle.id,
+    type: target,
+    dailyCostEur,
+    status: "active",
+    createdAt: nowIso,
+    activatedAt: nowIso,
+    endedAt: null,
+  });
+  const budgetNote = needsBudget ? ` · daily budget €${dailyCostEur}/day entered at activation` : "";
+  db.campaignHistory.push({
+    id: `ch-${newId}-${db.campaignHistory.length + 1}`,
+    campaignId: newId,
+    vehicleId: vehicle.id,
+    occurredAt: nowIso,
+    type: "activation_requested",
+    note: `Upgrade from ${campaign.id.toUpperCase()} requested by ${getRoleLabel(input.role)}${budgetNote}`,
+  });
+  db.campaignHistory.push({
+    id: `ch-${newId}-${db.campaignHistory.length + 1}`,
+    campaignId: newId,
+    vehicleId: vehicle.id,
+    occurredAt: nowIso,
+    type: "activated",
+  });
+
+  const rec = db.recommendations.find(
+    (r) => r.vehicleId === vehicle.id && r.campaignId === campaign.id,
+  );
+  if (rec) {
+    Object.assign(rec, {
+      ageingCategory: rule.category,
+      action: target,
+      channel: rule.channel,
+      dailyCostEur: rule.dailyCostEur,
+      reason: `In stock for ${daysInStock} days, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.`,
+      campaignId: newId,
+    });
+  }
+
+  return getVehicleDetailInDb(db, vehicle.id, now);
+}
+
 /**
  * Demo-only status transition helper to exercise reserved/sold operational
  * scenarios directly from the Vehicle Detail view.
@@ -432,6 +646,18 @@ export async function retryCampaign(input: RetryCampaignInput): Promise<VehicleD
 export async function cancelCampaign(input: CancelCampaignInput): Promise<VehicleDetail> {
   await delay();
   return structuredClone(cancelCampaignInDb(getDb(), input, new Date()));
+}
+
+export async function updateCampaignBudget(
+  input: UpdateCampaignBudgetInput,
+): Promise<VehicleDetail> {
+  await delay();
+  return structuredClone(updateCampaignBudgetInDb(getDb(), input, new Date()));
+}
+
+export async function upgradeCampaign(input: UpgradeCampaignInput): Promise<VehicleDetail> {
+  await delay();
+  return structuredClone(upgradeCampaignInDb(getDb(), input, new Date()));
 }
 
 export async function updateDemoVehicleStatus(input: {

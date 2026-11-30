@@ -85,9 +85,9 @@ The brief asks for a **"Vehicle Sales Accelerator"** (subtitled *"The 120-Day Ve
 | Ambiguity in the brief | What I decided | Label |
 | --- | --- | --- |
 | No cost for 0–59 | Shown as "No paid promotion" (it isn't a campaign) | [Assumption] |
-| No cost for 120+ | `null` in data; UI shows **"Not specified"**; never invented | [Assumption] (honouring the brief) |
+| No cost for 120+ | Rule cost stays `null`; the person activating enters a **daily budget** (whole €, ≥ €1), stored on the campaign and used for spend. Nothing invented by the app | [Assumption] (honouring the brief) |
 | What "in stock" means | `available` or `reserved`; sold is excluded | [Assumption] |
-| How to compute "days in stock" | Whole calendar days from `dateAdded` to today, always derived and never stored | [Assumption] |
+| How to compute "days in stock" | Whole calendar days from `dateAdded` to today (to the sale date for sold vehicles, read from the append-only history), always derived and never stored | [Assumption] |
 | What "average days in stock" means | Mean across in-stock vehicles, one decimal place | [Assumption] |
 | What "requires attention" means | **Awaiting a decision:** available, 60+ days, no active campaign, recommendation not rejected or deferred | [Assumption] |
 | Reserved vehicle behaviour | Still counts in stock and ageing, but **new activation is blocked**; an already-running campaign is not stopped | [Assumption] |
@@ -121,7 +121,7 @@ The brief asks for a **"Vehicle Sales Accelerator"** (subtitled *"The 120-Day Ve
 
 1. **Detect** vehicles crossing the 60 / 90 / 120-day thresholds (`getAgeingRule`).
 2. **Explain** in plain language why a vehicle is flagged (`explainVehicleFlag`), e.g. *"In stock for 60 days with no active campaign, crossing the 60-day threshold for Social media promotion."*
-3. **Recommend** the action and channel from the rule configuration, with its **stated cost** (or "Not specified").
+3. **Recommend** the action and channel from the rule configuration, with its **stated cost** (or, for 120+, a daily budget the user enters at activation).
 4. **Decide**: an authorised user activates, rejects or defers, with an optional note. Ineligible actions are disabled, with the reason shown.
 5. **Execute** through the mock API, which re-validates permission, dealership scope and state, then updates the entities and appends history.
 6. **Handle reality:** activation failure → retry (duplicate blocked); reserved → blocked; sold → campaign stopped automatically; permission → 403.
@@ -146,7 +146,7 @@ The brief asks for a **"Vehicle Sales Accelerator"** (subtitled *"The 120-Day Ve
 | **Edge cases** | Loading skeleton; error with retry (never "0 vehicles" on failure); confirmed-empty state; "Updated HH:MM" plus manual refresh |
 | **Why this UX** | KPI cards first, then *where* (bands, dealerships), then *what to do* (queue). The queue shows the action and cost inline so the dealer can decide without hunting |
 
-**Seed numbers [Built, Dealer Admin]:** 150 in stock (139 available, 11 reserved); average **57.5** days; bands **90 / 29 / 25 / 6**; **37** requiring attention (4 reserved 60+ excluded); **19** active campaigns at **€1,400/day** combined; **3** failed activations. By dealership: HSR Layout 58 (attention 16), Whitefield 52 (13), Indiranagar 40 (8).
+**Seed numbers [Built, Dealer Admin]:** 150 in stock (139 available, 11 reserved); average **57.5** days; bands **90 / 29 / 25 / 6**; **36** requiring attention (4 reserved 60+ excluded); **20** active campaigns at **€1,450/day** combined; **3** failed activations. By dealership: HSR Layout 58 (attention 16), Whitefield 52 (12), Indiranagar 40 (8).
 
 ## B2. Stock (`/inventory`): one vehicle list with role-aware views
 
@@ -154,7 +154,7 @@ The brief asks for a **"Vehicle Sales Accelerator"** (subtitled *"The 120-Day Ve
 | --- | --- |
 | **Business purpose** | Brief section B: "What do I have in stock?", searchable and sortable. The same list also answers Q2 (what's ageing, and why) and Q4 (what to promote) through views |
 | **Target user** | All roles; a Sales Manager sees only HSR Layout |
-| **Displays** | Three view tabs with per-view counts (within the role's dealership scope); stock reference and registration, make/model, manufacturing year and category, dealership, price, date added (All stock only), days in stock (colour-coded band), **one status** per row (Sold, Reserved, Promoting, Activation failed, Available, Rejected, Deferred or Needs decision, from `getRowStatus`), a one-line **next action** (channel · stated cost, from `getNextAction`), Inspect link. The full "why flagged" explanation is on the vehicle page only, to keep the list scannable. At **120+ days** the next action reads *Escalate · Cost not set* and the row offers **Review** instead of one-click Activate, because the brief states no cost or form for that intervention; the seed keeps only six such vehicles |
+| **Displays** | Three view tabs with per-view counts (within the role's dealership scope); stock reference and registration, make/model, manufacturing year and category, dealership, price, date added (All stock only), days in stock (colour-coded band), **one status** per row (Sold, Reserved, Promoting, Activation failed, Available, Rejected, Deferred or Needs decision, from `getRowStatus`), a one-line **next action** (channel · stated cost, from `getNextAction`; none for sold or reserved vehicles), Inspect link. The full "why flagged" explanation is on the vehicle page only, to keep the list scannable. At **120+ days** the next action reads *Escalate · Budget set at activation* and the row offers **Review** instead of one-click Activate, because the budget is entered on the vehicle page (the brief states no cost); the seed keeps only six such vehicles |
 | **Actions** | Switch view; search (debounced 250 ms); filter by dealership, status (not in Ready), Decision (At risk only, `recommendationStatus`), ageing band, make; sort by days, price, date, vehicle, stock ref; page sizes 10/20/50. In **Ready to promote** only, and only for roles allowed to act (Dealer Admin, Marketing Manager): **Activate**, **Retry** (shown instead of Activate when the latest campaign failed) and **Cancel** per row. Reject and defer stay on the vehicle page |
 | **Key rules** | All filtering, sorting and paging happen in the mock API over the **full dataset** (`queryVehiclesInDb` with a `view` param; membership via `isInStockView`). Every criterion, including the view, lives in the URL; the role's default view is omitted from the URL. Row actions are enabled from server-computed `canActivate` (the same `evaluateRecommendationDecision`) and `canRetryOrCancelCampaign` |
 | **Connects to** | Vehicle page; Campaigns and Insights (row actions invalidate every module's cache) |
@@ -208,7 +208,7 @@ The brief asks for a **"Vehicle Sales Accelerator"** (subtitled *"The 120-Day Ve
 | **Target user** | All roles (Sales Manager scoped to HSR) |
 | **Displays** | **Aggregates only.** A **"Sample / demo attribution"** disclaimer; active campaigns and spend; sold after activation; observed sale rate (with denominator); average days to sale; funnel (impressions, clicks, enquiries, attributed sales, spend to date, CTR, cost per enquiry, cost per attributed sale); breakdowns by dealership and channel; for roles with Campaigns access, a link to Campaigns for each campaign's history and outcome. There is no per-campaign list on this page |
 | **Key rules** | Spend to date = stated daily cost × days active (minimum 1). A sale is attributed only through a converted enquiry on a sold vehicle, at most once per vehicle. Rates are `null` when the denominator is 0 |
-| **Seed numbers** | 26 campaigns; 19 active; 4 completed; **2** sold after activation; observed rate **8.7% (2 of 23)**; average **9** days to sale; spend to date **€12,200**; 62,400 impressions; 1,980 clicks; 38 enquiries (all sample data) |
+| **Seed numbers** | 27 campaigns; 20 active; 4 completed; **2** sold after activation; observed rate **8.3% (2 of 24)**; average **9** days to sale; spend to date **€20,400**; 64,630 impressions; 2,038 clicks; 41 enquiries (all sample data) |
 | **Why this UX** | Shows the reporting shape a real product needs, without overclaiming; one place for totals, one place (Campaigns) for each campaign |
 
 ## B6. App shell and role switching
@@ -241,7 +241,7 @@ Marketing Manager access to Stock restores the original matrix in `docs/PROJECT_
 
 | Step | Do this | Say this |
 | --- | --- | --- |
-| 1 | **Dashboard** (Dealer Admin) | "150 in stock, 57.5 days average. 37 need a decision now; 4 reserved ones are deliberately excluded. Costs come from the brief; 120+ says *Not specified* because the brief doesn't give one." |
+| 1 | **Dashboard** (Dealer Admin) | "150 in stock, 57.5 days average. 36 need a decision now; 4 reserved ones are deliberately excluded. Costs come from the brief; for 120+ the brief gives none, so whoever activates sets a daily budget." |
 | 2 | **Stock** (opens on All stock) → point at the three view tabs and their counts → sort by days, filter band 60–89, then copy the URL | "One vehicle list, three views. Filtering runs server-side over the full set; the URL carries the whole query, view included, so this is shareable." |
 | 3 | Open **`veh-002` (WFD-001, Skoda Octavia, exactly 60 days, never promoted)** | "It just crossed the 60-day threshold. Here's why it's flagged, the recommended social promotion and its €50/day stated cost." |
 | 4 | Tick **Simulate channel activation failure** → **Activate campaign** | "The channel fails. The failure is persisted and visible in history; Activate is now disabled with a reason, so the only path is Retry. That prevents duplicate campaigns." |
@@ -252,10 +252,12 @@ Marketing Manager access to Stock restores the original matrix in `docs/PROJECT_
 | 9 | Switch to **Marketing Manager** → **Stock** (opens on **Ready to promote**) → **Insights** → a campaign in **Campaigns** | "Marketing lands on the Ready view, which excludes reserved and declined vehicles and has Activate, Retry and Cancel on each row. Insights shows only aggregates with an explicit sample-data disclaimer: 2 sales, so no causal claims. Each campaign's own outcome sits on its Campaigns detail card." |
 
 **Backup scenarios:**
-- **Reserved:** `veh-034` (HSR-012, 136 days, reserved, pending) has activation blocked.
+- **Reserved:** `veh-034` (HSR-012, 95 days, reserved, pending) has activation blocked.
+- **Upgrade, next band:** `veh-040` (HSR-014, 97 days) runs a Social media campaign (`cmp-006`) that started at 75 days. Stock shows *Upgrade to TikTok · €100/day*; upgrading ends `cmp-006` as **Upgraded** and starts a €100/day TikTok campaign.
+- **Upgrade into 120+:** `veh-011` (WFD-004, 182 days) runs TikTok (`cmp-025`). *Upgrade to escalated* asks for a daily budget (try €160); then **Edit budget** to €200 shows the `budget_changed` history entry.
 - **Seeded failure:** `veh-007` (HSR-003, 80 days, `cmp-003` failed) shows Retry, not Activate.
 - **Cancelled history:** `veh-005` (WFD-002, 119 days, `cmp-002` cancelled).
-- **120+ never promoted:** `veh-006` (INR-002, 120 days) shows *Escalate · Cost not set* with a **Review** link in the list, and the "First-time intervention overdue" explanation on its vehicle page. Only six 120+ vehicles are seeded.
+- **120+ never promoted:** `veh-006` (INR-002, 120 days) shows *Escalate · Budget set at activation* with a **Review** link in the list. On its vehicle page, Activate stays disabled until you enter a daily budget (try €150); the campaign then shows *€150/day · entered budget* and counts towards spend in Insights. Only six 120+ vehicles are seeded.
 - **Reserved with a running campaign:** `veh-003` (INR-001, 89 days). Reserving doesn't stop a campaign (open question, Part G).
 - **Historical sold examples:** `veh-151`, `veh-152` (stopped campaigns, attributed sales).
 
@@ -435,7 +437,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 - **Never misleading:** a failed request shows an error, never "0 vehicles".
 
 ### 10. Testing strategy
-- **Built:** 107 Vitest unit tests (15 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
+- **Built:** 131 Vitest unit tests (17 files) on pure rules, mock API behaviour (including the Stock views, in `src/mocks/api/vehicles.test.ts`), URL parsing, query keys and invalidation.
 - **Not built [Future]:** component tests (React Testing Library), end-to-end tests (Playwright), automated accessibility checks (axe).
 
 ---
@@ -456,7 +458,7 @@ Each decision below follows the same order: *problem → why this → alternativ
   ```
 - **Why:** calendar-day semantics avoid time-of-day and daylight-saving bugs; deriving the value means it can never go stale.
 - **Questions:** *Why not store days in stock?* *What about time zones?* *How are boundaries tested?*
-- **Verbal:** "Days in stock is always derived from the date added, as whole calendar days, so there's nothing to keep in sync. Thresholds live in one config array, and tests pin 59/60, 89/90 and 119/120. Time zones are handled by comparing calendar dates rather than timestamps; in production I'd use the dealership's time zone."
+- **Verbal:** "Days in stock is always derived from the date added, as whole calendar days, so there's nothing to keep in sync. For a sold vehicle the count stops at the sale date, which comes from the history record, not a stored field. Thresholds live in one config array, and tests pin 59/60, 89/90 and 119/120. Time zones are handled by comparing calendar dates rather than timestamps; in production I'd use the dealership's time zone."
 
 ### D2. Recommendation evaluation and explanation
 - **File:** `src/lib/rules/recommendation.ts`, functions `explainVehicleFlag`, `describeCampaignLifecycle`.
@@ -628,7 +630,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 ## Testing
 
 **E22. What do your tests cover and why there first?**
-**Answer:** "107 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
+**Answer:** "131 unit tests on the riskiest logic: ageing boundaries, eligibility (permissions, reserved, sold, duplicate, failed-activation retry, reject vs defer), mock API querying, Stock views and scoping, data reconciliation, URL parsing and invalidation. Business rules break silently, so they're tested first."
 *Follow-up:* "What's missing?" → component tests, end-to-end, accessibility automation.
 
 **E23. How would you test the activation flow end to end?**
@@ -718,7 +720,7 @@ Each decision below follows the same order: *problem → why this → alternativ
 **Show:** a title slide or the Dashboard.
 
 - "TheCarSite's dealers lose money while vehicles sit unsold. The brief asks for a 120-Day Vehicle Sales Accelerator that answers five questions: what's in stock, what's getting hard to sell, what needs attention now, what to do, and whether it worked."
-- "The rules are illustrative: 60, 90 and 120-day thresholds with €50 and €100 per day for the first two. The brief gives **no cost for 120+**, so I show 'Not specified' rather than inventing one."
+- "The rules are illustrative: 60, 90 and 120-day thresholds with €50 and €100 per day for the first two. The brief gives **no cost for 120+**, so I don't invent one: whoever activates it enters a daily budget, which is stored on the campaign and audited in its history."
 - Key assumptions (one line each): in stock = available or reserved; days in stock derived as calendar days; attention = awaiting a decision; reserved blocks new spend; three demo roles; three Bengaluru dealerships.
 
 **Transition:** *"With those assumptions pinned down, here's how I shaped the product."*
@@ -756,7 +758,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - "One eligibility function powers both the buttons and the API's 403/409/422 checks, so UI and backend can't disagree."
 - "History: current-state entities plus append-only history records. Not event sourcing: simpler, still auditable."
 - "Scale: server-side filtering and paging, 50 rows max, aggregates for the Dashboard. 15,000 vehicles changes the backend's indexing, not the frontend contract."
-- "Testing: 107 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
+- "Testing: 131 unit tests on the rules and mock API, including boundary days, the Stock views and every conflict path."
 
 **Avoid:** walking through shadcn/Tailwind setup or every file.
 
@@ -851,7 +853,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - [ ] `src/features/vehicle-detail/components/recommendation-panel.tsx` and `vehicle-detail-page.tsx`
 
 **Business rules**
-- [ ] Bands, costs and the "Not specified" rationale.
+- [ ] Bands, costs and the 120+ "budget set at activation" rationale.
 - [ ] In stock / days / average / attention definitions.
 - [ ] Reject vs defer; reserved; sold; failed-activation block.
 
@@ -864,7 +866,7 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 - [ ] Failure → retry; sold during campaign; reserved block; Sales Manager 403; invalid URL params.
 
 **Tests and limitations**
-- [ ] `npm test` passes (107); I know what's *not* covered.
+- [ ] `npm test` passes (131); I know what's *not* covered.
 - [ ] I can list the Part G weaknesses without being defensive.
 
 **Demo scenarios**
@@ -896,18 +898,18 @@ Follow **B8 steps 1–7** (step 8–9 if time allows). Narrate the *why* in a se
 | Per dealership | HSR Layout 58 · Whitefield 52 · Indiranagar 40 |
 | Ageing bands | 0–59: 90 · 60–89: 29 · 90–119: 25 · 120+: 6 (`veh-006`, `veh-011`, `veh-028`, `veh-049`, `veh-124`, `veh-139` reserved) |
 | Average days in stock | 57.5 |
-| Requiring attention | 37 (HSR 16 · WFD 13 · INR 8); 4 reserved 60+ excluded |
-| Recommendations / campaigns / enquiries | 62 / 26 / 38 |
-| Campaign statuses | 19 active · 3 activation_failed · 2 cancelled · 2 stopped |
-| Active stated daily spend | €1,400/day |
-| Insights | 2 sold after activation; observed rate 8.7% (2/23); average 9 days to sale; spend to date €12,200 |
+| Requiring attention | 36 (HSR 16 · WFD 12 · INR 8); 4 reserved 60+ excluded |
+| Recommendations / campaigns / enquiries | 62 / 27 / 41 |
+| Campaign statuses | 20 active · 3 activation_failed · 2 cancelled · 2 stopped (2 active campaigns are upgrade-ready: `cmp-006`, `cmp-025`) |
+| Active stated daily spend | €1,450/day |
+| Insights | 2 sold after activation; observed rate 8.3% (2/24); average 9 days to sale; spend to date €20,400 |
 | Sales Manager (HSR) | 58 in stock, 16 requiring attention |
 
 **Boundary vehicles:** `veh-001` 59 d (HSR-001) · `veh-002` 60 d (WFD-001) · `veh-003` 89 d (INR-001, reserved, active) · `veh-004` 90 d (HSR-002) · `veh-005` 119 d (WFD-002, cancelled) · `veh-006` 120 d (INR-002, never promoted).
 
 **Stock views:** `?view=all` (All stock, Dealer Admin default) · `?view=at-risk` (At risk, Sales Manager default) · `?view=ready` (Ready to promote, Marketing Manager default). Redirects: `/sales-health` → `?view=at-risk`; `/promote`, `/campaign-opportunities` → `?view=ready`.
 
-**Tests:** 107 Vitest tests in 15 files, all passing.
+**Tests:** 131 Vitest tests in 17 files, all passing.
 
 **Commands:** `npm run dev` · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build`.
 

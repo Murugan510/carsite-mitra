@@ -73,7 +73,8 @@ export function PerformancePage() {
 
           <CampaignFunnelSection overview={data} />
 
-          <div className="grid gap-6 xl:grid-cols-2">
+          {/* Full width: both tables have seven columns and scroll when squeezed side by side. */}
+          <div className="grid gap-6">
             <div className="min-w-0">
               <DealershipPerformanceTable rows={data.byDealership} />
             </div>

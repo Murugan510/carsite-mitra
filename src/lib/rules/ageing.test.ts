@@ -8,7 +8,9 @@ import {
   getCalendarDaysBetween,
   getCampaignDaysActive,
   getDaysInStock,
+  isValidDailyBudget,
   requiresAttention,
+  requiresEnteredBudget,
 } from "./ageing";
 
 describe("getAgeingRule", () => {
@@ -161,5 +163,19 @@ describe("campaign duration and calendar-day calculations", () => {
     const lateNight = new Date(2026, 10, 28, 23, 55, 0).toISOString();
     const earlyNextMorning = new Date(2026, 10, 29, 0, 5, 0).toISOString();
     expect(getCalendarDaysBetween(lateNight, earlyNextMorning)).toBe(1);
+  });
+});
+
+describe("requiresEnteredBudget / isValidDailyBudget", () => {
+  it("needs a budget only for the 120+ band (no stated cost, promoted)", () => {
+    expect(requiresEnteredBudget(getAgeingRule(119))).toBe(false);
+    expect(requiresEnteredBudget(getAgeingRule(120))).toBe(true);
+    expect(requiresEnteredBudget(getAgeingRule(59))).toBe(false);
+  });
+
+  it("accepts whole euros of at least 1", () => {
+    expect(isValidDailyBudget(1)).toBe(true);
+    expect(isValidDailyBudget(150)).toBe(true);
+    for (const v of [0, -1, 1.5, Number.NaN, undefined, "150"]) expect(isValidDailyBudget(v)).toBe(false);
   });
 });

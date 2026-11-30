@@ -17,6 +17,7 @@ import {
 } from "@/lib/rules/permissions";
 import {
   evaluateRecommendationDecision,
+  getUpgradeTarget,
   hasPendingFailedActivation,
 } from "@/lib/rules/recommendation";
 import type { Campaign, Vehicle } from "@/types/domain";
@@ -27,7 +28,7 @@ import type {
   VehicleListResponse,
 } from "@/types/inventory";
 
-import { getDb, type MockDb } from "../db";
+import { getDaysInStockEnd, getDb, getSoldAtByVehicle, type MockDb } from "../db";
 
 export type MarkVehicleSoldResult = {
   vehicle: Vehicle;
@@ -118,10 +119,12 @@ export function queryVehiclesInDb(
     campaignsByVehicle.set(c.vehicleId, list);
   }
 
+  const soldAt = getSoldAtByVehicle(db);
   const scopedVehicles = db.vehicles.filter((v) => isDealershipInScope(role, v.dealershipId));
 
   const enriched: VehicleListItem[] = scopedVehicles.map((v) => {
-    const daysInStock = getDaysInStock(v.dateAdded, now);
+    // Sold vehicles: days stop at the sale date.
+    const daysInStock = getDaysInStock(v.dateAdded, getDaysInStockEnd(v, soldAt, now));
     const rule = getAgeingRule(daysInStock);
     const olderModel = assessOlderModelRisk(v.manufacturingYear, now);
     const rec = recByVehicle.get(v.id) ?? null;
@@ -164,6 +167,10 @@ export function queryVehiclesInDb(
       recommendationStatus: rec?.status ?? null,
       campaignId: latestCampaign?.id ?? null,
       campaignStatus: latestCampaign?.status ?? null,
+      upgradeTo:
+        activeCampaign && v.status === "available"
+          ? getUpgradeTarget(activeCampaign.type, daysInStock)
+          : null,
       canActivate: rec
         ? evaluateRecommendationDecision({
             vehicleStatus: v.status,

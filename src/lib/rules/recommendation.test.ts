@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { Recommendation } from "@/types/domain";
+
 import {
+  alignRecommendationWithBand,
   describeCampaignLifecycle,
   evaluateRecommendationDecision,
   explainVehicleFlag,
+  getCampaignTypeForDays,
+  getUpgradeTarget,
   hasPendingFailedActivation,
 } from "./recommendation";
 
@@ -243,5 +248,60 @@ describe("hasPendingFailedActivation", () => {
     expect(hasPendingFailedActivation({ campaignId: "cmp-2" }, campaigns)).toBe(false);
     expect(hasPendingFailedActivation({ campaignId: null }, campaigns)).toBe(false);
     expect(hasPendingFailedActivation(null, campaigns)).toBe(false);
+  });
+});
+
+describe("alignRecommendationWithBand / getCampaignTypeForDays", () => {
+  const rec: Recommendation = {
+    id: "rec-x",
+    vehicleId: "veh-x",
+    ageingCategory: "60-89",
+    action: "social_media_promotion",
+    channel: "Social media",
+    dailyCostEur: 50,
+    reason: "old",
+    status: "pending",
+    createdAt: "2026-10-01T10:00:00.000Z",
+    decidedAt: null,
+    decidedByRole: null,
+    decisionNote: null,
+    campaignId: null,
+  };
+
+  it("moves an undecided recommendation to the current band (89/90 boundary)", () => {
+    expect(alignRecommendationWithBand(rec, 89)).toBe(rec);
+    const moved = alignRecommendationWithBand(rec, 90);
+    expect(moved).toMatchObject({
+      ageingCategory: "90-119",
+      action: "enhanced_tiktok_promotion",
+      channel: "TikTok",
+      dailyCostEur: 100,
+    });
+    expect(alignRecommendationWithBand({ ...rec, status: "deferred" }, 120).dailyCostEur).toBeNull();
+  });
+
+  it("leaves activated and rejected recommendations as decided", () => {
+    expect(alignRecommendationWithBand({ ...rec, status: "activated" }, 95)).toMatchObject({
+      action: "social_media_promotion",
+    });
+    expect(alignRecommendationWithBand({ ...rec, status: "rejected" }, 95).channel).toBe("Social media");
+  });
+
+  it("maps days to a campaign type, none below 60 (59/60 boundary)", () => {
+    expect(getCampaignTypeForDays(59)).toBeNull();
+    expect(getCampaignTypeForDays(60)).toBe("social_media_promotion");
+    expect(getCampaignTypeForDays(119)).toBe("enhanced_tiktok_promotion");
+    expect(getCampaignTypeForDays(120)).toBe("escalated_intervention");
+  });
+});
+
+describe("getUpgradeTarget", () => {
+  it("only moves up to the current band (89/90 and 119/120 boundaries)", () => {
+    expect(getUpgradeTarget("social_media_promotion", 89)).toBeNull();
+    expect(getUpgradeTarget("social_media_promotion", 90)).toBe("enhanced_tiktok_promotion");
+    expect(getUpgradeTarget("enhanced_tiktok_promotion", 119)).toBeNull();
+    expect(getUpgradeTarget("enhanced_tiktok_promotion", 120)).toBe("escalated_intervention");
+    expect(getUpgradeTarget("social_media_promotion", 150)).toBe("escalated_intervention");
+    expect(getUpgradeTarget("escalated_intervention", 200)).toBeNull();
   });
 });

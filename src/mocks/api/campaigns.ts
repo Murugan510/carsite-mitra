@@ -14,7 +14,7 @@ import type {
 } from "@/types/campaigns";
 import type { Campaign, CampaignType, UserRole } from "@/types/domain";
 
-import { getDb, type MockDb } from "../db";
+import { getDaysInStockEnd, getDb, getSoldAtByVehicle, type MockDb } from "../db";
 import { getCampaignPerformanceDetailInDb } from "./performance";
 
 function getRuleMeta(type: CampaignType) {
@@ -46,7 +46,10 @@ function toCampaignListItem(
     dealershipId: vehicle.dealershipId,
     dealershipName: dealership?.name ?? vehicle.dealershipId,
     vehicleStatus: vehicle.status,
-    daysInStock: getDaysInStock(vehicle.dateAdded, now),
+    daysInStock: getDaysInStock(
+      vehicle.dateAdded,
+      getDaysInStockEnd(vehicle, getSoldAtByVehicle(db), now),
+    ),
     type: campaign.type,
     actionLabel: meta.actionLabel,
     channel: meta.channel,
@@ -109,6 +112,7 @@ export function queryCampaignsInDb(
     activationFailed: allItems.filter((c) => c.status === "activation_failed").length,
     cancelled: allItems.filter((c) => c.status === "cancelled").length,
     stopped: allItems.filter((c) => c.status === "stopped").length,
+    upgraded: allItems.filter((c) => c.status === "upgraded").length,
     activeDailySpendEur: allItems
       .filter((c) => c.status === "active")
       .reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0),

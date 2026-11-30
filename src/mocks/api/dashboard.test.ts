@@ -201,14 +201,17 @@ describe("buildDashboardOverview", () => {
       .reduce((sum, c) => sum + (c.dailyCostEur ?? 0), 0);
     expect(freshOverview.totals.activeCampaignDailySpendEur).toBe(activeSpend);
 
-    // 120+ vehicles remain unpromoted with null daily cost.
+    // No escalated (120+) campaign is seeded: its budget is entered by the user at activation.
+    // The only campaign on a 120+ vehicle is the upgrade-ready example that started in 90–119.
     const aged120Ids = new Set(
       freshDb.vehicles
         .filter((v) => getDaysInStock(v.dateAdded, now) >= 120)
         .map((v) => v.id),
     );
     expect(aged120Ids.size).toBeGreaterThan(0);
-    expect(freshDb.campaigns.some((c) => aged120Ids.has(c.vehicleId))).toBe(false);
+    expect(freshDb.campaigns.some((c) => c.type === "escalated_intervention")).toBe(false);
+    const on120 = freshDb.campaigns.filter((c) => aged120Ids.has(c.vehicleId));
+    expect(on120.map((c) => c.type)).toEqual(["enhanced_tiktok_promotion"]);
   });
 
   it("keeps 120+ reserved vehicles in stock and ageing metrics while excluding them from attention", () => {

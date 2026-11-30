@@ -1,4 +1,4 @@
-import { getAgeingRule, toIsoDate } from "@/lib/rules/ageing";
+import { getAgeingRule, getDaysInStock, toIsoDate } from "@/lib/rules/ageing";
 import type {
   Campaign,
   CampaignEnquiry,
@@ -282,6 +282,91 @@ export function createSeed(now: Date): SeedData {
     if (linkedRec && linkedRec.status === "activated") {
       linkedRec.status = "pending";
     }
+  }
+
+  // Deterministic upgrade-ready examples (demo data): an active campaign that started in a
+  // lower band than the vehicle is in today, so "Upgrade" can be shown.
+  // 1) A 90–119 day vehicle whose Social media campaign started at 75 days.
+  // 2) A 120+ day vehicle (not the veh-006 boundary example) with a TikTok campaign from 110 days.
+  const daysOf = (vehicleId: string): number =>
+    getDaysInStock(vehicles.find((v) => v.id === vehicleId)!.dateAdded, now);
+  const toSocial = campaigns.find((c) => {
+    if (c.status !== "active" || c.type !== "enhanced_tiktok_promotion") return false;
+    const v = vehicles.find((veh) => veh.id === c.vehicleId);
+    return v?.status === "available" && daysOf(c.vehicleId) >= 95 && daysOf(c.vehicleId) < 120;
+  });
+  if (toSocial) {
+    const startedAt = iso(daysAgo(now, daysOf(toSocial.vehicleId) - 75, 11));
+    const socialRule = getAgeingRule(75);
+    toSocial.type = "social_media_promotion";
+    toSocial.dailyCostEur = socialRule.dailyCostEur;
+    toSocial.createdAt = startedAt;
+    toSocial.activatedAt = startedAt;
+    for (const h of campaignHistory) {
+      if (h.campaignId === toSocial.id) h.occurredAt = startedAt;
+    }
+    const rec = recommendations.find((r) => r.campaignId === toSocial.id);
+    if (rec) {
+      Object.assign(rec, {
+        ageingCategory: socialRule.category,
+        action: "social_media_promotion",
+        channel: socialRule.channel,
+        dailyCostEur: socialRule.dailyCostEur,
+        decidedAt: startedAt,
+      });
+    }
+  }
+
+  const escalationCandidate = vehicles.find(
+    (v) =>
+      v.id !== "veh-006" &&
+      v.status === "available" &&
+      daysOf(v.id) >= 125 &&
+      !campaigns.some((c) => c.vehicleId === v.id),
+  );
+  const escalationRec = escalationCandidate
+    ? recommendations.find((r) => r.vehicleId === escalationCandidate.id)
+    : undefined;
+  if (escalationCandidate && escalationRec) {
+    const tiktokRule = getAgeingRule(110);
+    const startedAt = iso(daysAgo(now, daysOf(escalationCandidate.id) - 110, 11));
+    const campaignId = `cmp-${pad(campaigns.length + 1, 3)}`;
+    campaigns.push({
+      id: campaignId,
+      vehicleId: escalationCandidate.id,
+      type: "enhanced_tiktok_promotion",
+      dailyCostEur: tiktokRule.dailyCostEur,
+      status: "active",
+      createdAt: startedAt,
+      activatedAt: startedAt,
+      endedAt: null,
+    });
+    campaignHistory.push(
+      {
+        id: `ch-${campaignId}-1`,
+        campaignId,
+        vehicleId: escalationCandidate.id,
+        occurredAt: startedAt,
+        type: "activation_requested",
+      },
+      {
+        id: `ch-${campaignId}-2`,
+        campaignId,
+        vehicleId: escalationCandidate.id,
+        occurredAt: startedAt,
+        type: "activated",
+      },
+    );
+    Object.assign(escalationRec, {
+      ageingCategory: tiktokRule.category,
+      action: "enhanced_tiktok_promotion",
+      channel: tiktokRule.channel,
+      dailyCostEur: tiktokRule.dailyCostEur,
+      status: "activated",
+      decidedAt: startedAt,
+      decidedByRole: "marketing_manager",
+      campaignId,
+    });
   }
 
   // Deterministic sold-stopped historical examples kept outside the 150 in-stock baseline.

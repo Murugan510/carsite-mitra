@@ -14,7 +14,7 @@ export default function Page() {
         <>
           <PageHeader
             title="Stock"
-            description="Search, filter and sort vehicles across HSR Layout, Whitefield and Indiranagar."
+            description="Search, filter and sort vehicles in your dealerships."
           />
           <InventorySkeleton />
         </>

@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Megaphone, RotateCw, TriangleAlert } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ArrowUpCircle,
+  Ban,
+  Megaphone,
+  RotateCw,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -72,12 +81,13 @@ function SortableHeader({
         type="button"
         onClick={() => onSortChange(field)}
         className={cn(
-          "inline-flex items-center gap-1 rounded-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
-          align === "right" && "ml-auto",
+          "inline-flex items-center gap-1 rounded-sm uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+          isActive && "text-foreground",
+          align === "right" && "flex-row-reverse",
         )}
       >
         {label}
-        <Icon className="size-3.5 text-muted-foreground" aria-hidden />
+        <Icon className={cn("size-3.5", isActive ? "text-primary" : "opacity-60")} aria-hidden />
       </button>
     </TableHead>
   );
@@ -143,11 +153,33 @@ function RowStatusBadge({ item }: { item: VehicleListItem }) {
 /** Channel and stated cost on one line. 120+ is shown as an escalation with no invented cost. */
 function NextActionCell({ item }: { item: VehicleListItem }) {
   const next = getNextAction(item);
+  if (!next) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        <span aria-hidden>—</span>
+        <span className="sr-only">
+          {item.status === "sold" ? "No action: vehicle sold" : "No action: vehicle reserved"}
+        </span>
+      </span>
+    );
+  }
+  if (next.upgrade) {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm"
+        title="The vehicle has moved into a higher ageing band than its running campaign. Open the vehicle to upgrade."
+      >
+        <ArrowUpCircle className="size-3.5 text-primary" aria-hidden />
+        <span className="font-medium text-primary">{next.label}</span>
+        <span className="text-xs text-muted-foreground">· {next.cost}</span>
+      </span>
+    );
+  }
   if (next.escalation) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm"
-        title="The brief does not state the form or cost of the 120+ day intervention. Open the vehicle to decide."
+        title="The brief states no cost for 120+ day promotion. Open the vehicle to set a daily budget and activate."
       >
         <TriangleAlert className="size-3.5 text-ageing-4" aria-hidden />
         <span className="font-medium text-ageing-4">{next.label}</span>
@@ -177,14 +209,27 @@ function RowActionButtons({ item, actions }: { item: VehicleListItem; actions: S
     ) : null;
   }
   if (item.campaignStatus === "active" && item.campaignId) {
-    return actions.canManageCampaigns ? (
-      <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onCancel(item.campaignId!)}>
-        <Ban className="size-3.5" aria-hidden />
-        Cancel
-      </Button>
-    ) : null;
+    if (!actions.canManageCampaigns) return null;
+    return (
+      <>
+        {item.upgradeTo && (
+          // Upgrade can need a budget (120+), so it is confirmed on the vehicle page.
+          <Link
+            href={`/inventory/${item.id}`}
+            className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <ArrowUpCircle className="size-3.5" aria-hidden />
+            Upgrade
+          </Link>
+        )}
+        <Button size="sm" variant="outline" disabled={actions.isMutating} onClick={() => actions.onCancel(item.campaignId!)}>
+          <Ban className="size-3.5" aria-hidden />
+          Cancel
+        </Button>
+      </>
+    );
   }
-  if (getNextAction(item).escalation) {
+  if (getNextAction(item)?.escalation) {
     // 120+ has no stated cost or process, so it is decided on the vehicle page, not in one click.
     return (
       <Link
@@ -264,7 +309,7 @@ export function InventoryTable({ items, view, sortBy, sortOrder, onSortChange, a
     <>
       <CardSortControl sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
       <InventoryCardList items={items} actions={actions} />
-      <div className="hidden rounded-xl border bg-card xl:block">
+      <div className="hidden overflow-hidden rounded-xl border bg-card shadow-xs xl:block">
         <Table>
           <TableHeader>
             <TableRow>

@@ -1,6 +1,8 @@
 import type {
   AgeingCategory,
   Campaign,
+  CampaignType,
+  Recommendation,
   RecommendationDecision,
   RecommendationStatus,
   UserRole,
@@ -238,4 +240,58 @@ export function evaluateRecommendationDecision(input: {
   }
 
   return { allowed: true, reason: null, errorStatus: null };
+}
+
+/**
+ * Campaign type for a promotion band. `null` below the promotion threshold
+ * (standard monitoring is not a campaign).
+ */
+export function getCampaignTypeForDays(daysInStock: number): CampaignType | null {
+  const rule = getAgeingRule(daysInStock);
+  return rule.action === "standard_monitoring" ? null : rule.action;
+}
+
+/**
+ * A recommendation awaiting action (pending or deferred) always reflects the vehicle's
+ * *current* ageing band, so its action, channel and cost never disagree with the band
+ * a campaign would be created in. Activated and rejected recommendations are decisions
+ * about the band they were made in, so they are returned unchanged.
+ */
+export function alignRecommendationWithBand(
+  recommendation: Recommendation,
+  daysInStock: number,
+): Recommendation {
+  if (recommendation.status !== "pending" && recommendation.status !== "deferred") {
+    return recommendation;
+  }
+  const rule = getAgeingRule(daysInStock);
+  const type = getCampaignTypeForDays(daysInStock);
+  if (!type || recommendation.ageingCategory === rule.category) return recommendation;
+  return {
+    ...recommendation,
+    ageingCategory: rule.category,
+    action: type,
+    channel: rule.channel,
+    dailyCostEur: rule.dailyCostEur,
+    reason: `In stock for ${daysInStock} days, crossing the ${rule.minDays}-day threshold for ${rule.actionLabel}.`,
+  };
+}
+
+const CAMPAIGN_TYPE_RANK: Record<CampaignType, number> = {
+  social_media_promotion: 1,
+  enhanced_tiktok_promotion: 2,
+  escalated_intervention: 3,
+};
+
+/**
+ * The campaign type an *active* campaign should move up to, or `null` when it already
+ * matches (or exceeds) the vehicle's current band. Upgrades only go up, never down.
+ */
+export function getUpgradeTarget(
+  campaignType: CampaignType,
+  daysInStock: number,
+): CampaignType | null {
+  const target = getCampaignTypeForDays(daysInStock);
+  if (!target) return null;
+  return CAMPAIGN_TYPE_RANK[target] > CAMPAIGN_TYPE_RANK[campaignType] ? target : null;
 }

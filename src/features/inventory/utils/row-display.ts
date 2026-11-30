@@ -36,14 +36,31 @@ export type NextAction = {
   cost: string;
   /** 120+ band: cost and form are not in the brief, so it is handled on the vehicle page. */
   escalation: boolean;
+  /** The active campaign is for a lower band; the vehicle page offers the upgrade. */
+  upgrade?: boolean;
 };
 
-type NextActionInput = Pick<VehicleListItem, "ageingCategory" | "dailyCostEur">;
+type NextActionInput = Pick<VehicleListItem, "status" | "ageingCategory" | "dailyCostEur"> &
+  Partial<Pick<VehicleListItem, "upgradeTo">>;
 
-/** Compact recommended action for the list: channel plus stated cost on one line. */
-export function getNextAction(item: NextActionInput): NextAction {
+/**
+ * Compact recommended action for the list: channel plus stated cost on one line.
+ * `null` for sold vehicles (out of stock) and reserved ones (a buyer is lined up and
+ * activation is blocked), so the list never suggests promoting them.
+ */
+export function getNextAction(item: NextActionInput): NextAction | null {
+  if (item.status === "sold" || item.status === "reserved") return null;
+  if (item.upgradeTo) {
+    const rule = getAgeingRuleByCategory(item.ageingCategory);
+    return {
+      label: rule.category === "120+" ? "Upgrade to escalated" : `Upgrade to ${rule.channel}`,
+      cost: formatDailyCost(rule.dailyCostEur),
+      escalation: false,
+      upgrade: true,
+    };
+  }
   if (item.ageingCategory === "120+") {
-    return { label: "Escalate", cost: "Cost not set", escalation: true };
+    return { label: "Escalate", cost: "Budget set at activation", escalation: true };
   }
   if (item.ageingCategory === "0-59") {
     return { label: "Monitor", cost: "No paid promotion", escalation: false };

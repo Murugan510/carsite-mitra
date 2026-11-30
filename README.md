@@ -45,7 +45,7 @@ The **Demo role** selector in the header switches between Dealer Admin, Sales Ma
 | At risk (`at-risk`) | In stock, 60+ days, including reserved, rejected and deferred, with their status | Sales Manager |
 | Ready to promote (`ready`) | Available, 60+ days, recommendation not rejected or deferred; **Activate / Retry / Cancel** on each row | Marketing Manager |
 
-Each row shows **one status** (Sold, Reserved, Promoting, Activation failed, Available, Rejected, Deferred or Needs decision) and a one-line **next action** (channel · stated cost). At **120+ days** the next action is *Escalate · Cost not set*: the brief gives no cost or form for it, so the list offers **Review** (open the vehicle page) instead of one-click Activate. The seed keeps only a few 120+ vehicles (6).
+Each row shows **one status** (Sold, Reserved, Promoting, Activation failed, Available, Rejected, Deferred or Needs decision) and a one-line **next action** (channel · stated cost; none for sold or reserved vehicles). At **120+ days** the next action is *Escalate · Budget set at activation*: the brief gives no cost, so the list offers **Review** and the vehicle page asks for a daily budget before activating. The seed keeps only a few 120+ vehicles (6).
 
 Every role can open every view; the role only decides the default view and whether row actions appear (Dealer Admin and Marketing Manager can act; Sales Manager sees Ready read-only and decides reject/defer on the vehicle page). Button states come from the existing rules (`evaluateRecommendationDecision`, `canRetryOrCancelCampaign`), computed by the mock API. The old `/sales-health` and `/promote` routes redirect to the matching view (`next.config.ts`).
 
@@ -81,13 +81,13 @@ flowchart LR
 | 0–59 | Standard listing and monitoring | No paid promotion |
 | 60–89 | Social media promotion | €50/day |
 | 90–119 | Enhanced TikTok promotion | €100/day |
-| 120+ | Escalated promotion / additional marketing intervention | **Not specified** (never invented) |
+| 120+ | Escalated promotion / additional marketing intervention | **Not in the brief:** a daily budget is entered at activation (demo assumption; never invented) |
 
 All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation engine is deterministic and explainable; it is **not** AI or ML.
 
 ### Assumptions (labelled in the UI where relevant)
 
-- **In stock** = available or reserved. **Days in stock** = whole calendar days since the vehicle was added, always derived. **Average** = mean across in-stock vehicles.
+- **In stock** = available or reserved. **Days in stock** = whole calendar days since the vehicle was added (up to the sale date for sold vehicles, taken from history), always derived. **Average** = mean across in-stock vehicles.
 - **Requiring attention** = available, 60+ days, no active campaign, recommendation not rejected/deferred.
 - **Reserved** vehicles stay in stock and ageing metrics, but activation is blocked.
 - **Deferred** = postponed (can still be activated); **rejected** = declined (cannot be activated).
@@ -103,6 +103,8 @@ All thresholds and costs live in `src/lib/rules/ageing.ts`. The recommendation e
 | Activation fails | Tick *Simulate channel activation failure* → failed campaign persisted; **Retry** is offered and a duplicate activation is blocked |
 | Data delayed / unavailable | Skeletons, error state with retry, "Updated HH:MM" plus manual refresh; a failed request is never shown as zero stock |
 | Dealer declines | Reject or defer with an optional note; recorded with role and time |
+| Vehicle ages into the next band during a campaign | *Upgrade to TikTok* (or *escalated*) in Stock and on the vehicle page: the old campaign ends as **Upgraded**, the new one starts today (demo assumption) |
+| Change a 120+ budget | **Edit budget** on the active escalated campaign; the change is in history and spend uses each day's budget (demo assumption) |
 | No permission | Switch to Sales Manager and try to activate: action disabled with a reason, and the mock API returns 403 |
 
 A good demo vehicle is `veh-002` (WFD-001): exactly **60 days**, available and never promoted. The first six seeded vehicles sit on the boundaries 59, 60, 89, 90, 119 and 120 days.
@@ -113,7 +115,7 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 
 ## Testing
 
-`npm test` runs **107 Vitest unit tests** covering:
+`npm test` runs **131 Vitest unit tests** covering:
 
 - Ageing boundaries (59/60, 89/90, 119/120) and calendar-day calculations
 - Recommendation eligibility: permissions, reserved/sold conflicts, duplicate activation, failed-activation retry, reject vs defer
@@ -127,7 +129,7 @@ Search, filtering, sorting and pagination happen in the API over the full datase
 **Week 1:** foundation, app shell, mock API contract, Dashboard, Stock list with URL state.
 **Week 2:** vehicle page and the recommendation → campaign workflow, including failure, conflict and permission states; Campaigns; basic Insights; tests; responsive and accessibility pass.
 
-**Deferred:** real backend and auth, server-side prefetch/hydration, persistent role selection, saved filters, notifications, real ad-platform integrations, attribution methodology, and the 120+ intervention's cost and process (needs business input).
+**Deferred:** real backend and auth, server-side prefetch/hydration, persistent role selection, saved filters, notifications, real ad-platform integrations, attribution methodology, and the 120+ intervention's real cost policy and approval process (today the activating user enters a daily budget; needs business input).
 
 ## Further reading
 

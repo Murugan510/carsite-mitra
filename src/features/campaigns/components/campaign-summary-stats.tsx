@@ -24,10 +24,10 @@ export function CampaignSummaryStats({ summary }: Props) {
         hint="Requires retry or review"
       />
       <StatCard
-        label="Cancelled / stopped"
+        label="Ended"
         icon={Ban}
-        value={formatNumber(summary.cancelled + summary.stopped)}
-        hint={`${formatNumber(summary.cancelled)} cancelled · ${formatNumber(summary.stopped)} stopped (sold)`}
+        value={formatNumber(summary.cancelled + summary.stopped + summary.upgraded)}
+        hint={`${formatNumber(summary.cancelled)} cancelled · ${formatNumber(summary.stopped)} sold · ${formatNumber(summary.upgraded)} upgraded`}
       />
       <StatCard
         label="Total campaigns"

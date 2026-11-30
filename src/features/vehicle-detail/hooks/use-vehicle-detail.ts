@@ -7,6 +7,8 @@ import type {
   CancelCampaignInput,
   DecideRecommendationInput,
   RetryCampaignInput,
+  UpdateCampaignBudgetInput,
+  UpgradeCampaignInput,
   VehicleDetail,
 } from "@/types/vehicle-detail";
 
@@ -15,7 +17,9 @@ import {
   decideRecommendation,
   getVehicleDetail,
   retryCampaign,
+  updateCampaignBudget,
   updateDemoVehicleStatus,
+  upgradeCampaign,
 } from "../services/vehicle-detail-service";
 
 export function useVehicleDetailQuery(vehicleId: string) {
@@ -77,6 +81,24 @@ export function useDemoVehicleStatusMutation(vehicleId: string) {
   return useMutation({
     mutationFn: (input: { status: VehicleStatus; role: UserRole }) =>
       updateDemoVehicleStatus({ vehicleId, ...input }),
+    onSuccess,
+    onError,
+  });
+}
+
+export function useUpdateCampaignBudgetMutation(vehicleId: string) {
+  const { onSuccess, onError } = useInvalidateRelated(vehicleId);
+  return useMutation({
+    mutationFn: (input: UpdateCampaignBudgetInput) => updateCampaignBudget(input),
+    onSuccess,
+    onError,
+  });
+}
+
+export function useUpgradeCampaignMutation(vehicleId: string) {
+  const { onSuccess, onError } = useInvalidateRelated(vehicleId);
+  return useMutation({
+    mutationFn: (input: UpgradeCampaignInput) => upgradeCampaign(input),
     onSuccess,
     onError,
   });
